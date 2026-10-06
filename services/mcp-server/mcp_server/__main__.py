@@ -38,7 +38,7 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotent
 
 mcp = FastMCP(
     "d1-lab",
-    host="0.0.0.0",
+    host=os.environ.get("HOST", "0.0.0.0"),
     port=int(os.environ.get("PORT", "8000")),
     stateless_http=True,
     json_response=True,
