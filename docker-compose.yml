@@ -6,6 +6,8 @@
 #       └────────────────────────────┴──────────────────────┴──▶ audit
 #
 # Networks marked internal: true have no route to the internet or the host.
+# A shared network is two-way, so a server that must not be called back listens only
+# on its clients' network (see mcp-server's HOST).
 # Only panel (5173) and ahp-host (8080) are published, and only on 127.0.0.1.
 # tests/e2e/test_isolation.py checks these boundaries.
 
@@ -31,7 +33,14 @@ services:
 
   mcp-server:
     build: { context: ., dockerfile: services/mcp-server/Dockerfile }
-    networks: [collector-net, mcp-net, audit-mcp-net]
+    environment:
+      # Listen on mcp-net only; 0.0.0.0 would also open port 8000 to the collector on
+      # collector-net. The alias exists on mcp-net alone, so it resolves to that address.
+      HOST: mcp-server-on-mcp-net
+    networks:
+      collector-net: {}
+      mcp-net: { aliases: [mcp-server-on-mcp-net] }
+      audit-mcp-net: {}
     depends_on:
       collector: { condition: service_healthy }
       audit: { condition: service_healthy }
