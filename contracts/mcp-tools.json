@@ -1,0 +1,25 @@
+{
+  "description": "The complete MCP tool surface for D1-1. Draft names from the report (not official method names) - to be confirmed via capability discovery in the execution manifest. ahp-host refuses to start if mcp-server advertises any tool not listed here.",
+  "policy_version": "1.0.0",
+  "tools": [
+    {
+      "name": "lab.telemetry.read",
+      "readOnly": true,
+      "description": "Return normalized, redacted events (event.schema.json) after an optional cursor.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "after_event_id": { "type": ["string", "null"], "format": "uuid" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 }
+        }
+      }
+    },
+    {
+      "name": "lab.session.status",
+      "readOnly": true,
+      "description": "Return pipeline status and the active schema / redaction / policy versions.",
+      "inputSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+    }
+  ]
+}

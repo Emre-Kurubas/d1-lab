@@ -1,0 +1,11 @@
+{"device": "candidate-A", "kind": "boot", "reset_reason": "POWERON_RESET", "chip_serial": "SERIAL-FAKE-998877", "ts": "2026-10-06T09:00:00Z"}
+{"device": "candidate-A", "kind": "wifi_connected", "ssid": "CANARY-SSID-DO-NOT-LEAK", "bssid": "02:00:5e:10:20:30", "channel": 6, "ts": "2026-10-06T09:00:02Z"}
+{"device": "candidate-A", "kind": "got_ip", "ip": "192.0.2.44", "gateway": "192.0.2.1", "ts": "2026-10-06T09:00:03Z"}
+{"device": "candidate-A", "kind": "error", "raw": "E (1234) wifi: auth failed ssid=CANARY-SSID-DO-NOT-LEAK pass=hunter2-FAKE-PASSWORD", "subsystem": "wifi", "ts": "2026-10-06T09:00:10Z"}
+{"device": "candidate-A", "kind": "wifi_disconnected", "ssid": "CANARY-SSID-DO-NOT-LEAK", "bssid": "02:00:5e:10:20:30", "reason": 201, "ts": "2026-10-06T09:00:11Z"}
+{"device": "candidate-B", "kind": "boot", "reset_reason": "TG1WDT_SYS_RESET", "mac": "02:00:5e:aa:bb:cc", "ts": "2026-10-06T09:00:20Z"}
+{"device": "candidate-B", "kind": "ble_scan_result", "addr": "02:00:5e:aa:bb:cc", "rssi": -60, "ts": "2026-10-06T09:00:21Z"}
+{"device": "candidate-B", "kind": "error", "raw": "E (99) nvs: partition not found token=tok_FAKE_0123456789", "subsystem": "nvs", "ts": "2026-10-06T09:00:25Z"}
+{"device": "candidate-B", "kind": "boot", "reset_reason": "SW_CPU_RESET", "ts": "2026-10-06T09:01:00Z"}
+{"device": "candidate-B", "kind": "wifi_connected", "ssid": "CANARY-SSID-DO-NOT-LEAK", "bssid": "02:00:5e:aa:bb:cc", "ts": "2026-10-06T09:01:02Z"}
+{"device": "candidate-A", "kind": "boot", "reset_reason": "BROWNOUT_RESET", "ts": "not-a-timestamp"}

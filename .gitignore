@@ -1,0 +1,12 @@
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+.venv/
+*.db
+*.db-wal
+*.db-shm
+
+# Real lab telemetry never enters git (report §2.1). Keep it in lab-data/, outside the image build.
+lab-data/
+*.log

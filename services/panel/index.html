@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>D1 Lab Panel</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>D1 lab — passive observation</h1>
+      <div class="badges">
+        <span id="conn" class="badge">connecting</span>
+        <span id="mcp" class="badge">mcp: ?</span>
+        <span id="versions" class="badge muted"></span>
+      </div>
+    </header>
+    <main>
+      <p class="note">Read-only view. This panel can't send commands to the device or the MCP server.</p>
+      <table>
+        <thead>
+          <tr><th>observed_at</th><th>device</th><th>kind</th><th>category</th><th>event_id</th></tr>
+        </thead>
+        <tbody id="events"></tbody>
+      </table>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

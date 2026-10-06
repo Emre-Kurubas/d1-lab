@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements-dev.txt
+      - run: pytest
+
+  typescript:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: { service: [ahp-host, panel] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: npm ci && npm run build
+        working-directory: services/${{ matrix.service }}
+
+  e2e:
+    needs: [unit, typescript]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements-dev.txt
+      - run: docker compose up -d --build --wait
+      - name: Redaction + protocol checks (inside the network)
+        run: docker compose --profile test run --rm harness
+      - name: Network isolation checks
+        run: pytest tests/e2e/test_isolation.py -v
+      - name: Audit chain intact
+        run: |
+          docker compose cp audit:/data/audit.db ./audit.db
+          python tools/verify_audit.py audit.db
+      - if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down -v

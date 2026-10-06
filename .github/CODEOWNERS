@@ -1,0 +1,20 @@
+# Each folder's owner is requested as a reviewer automatically.
+# Any one approval from someone other than the author is enough to merge (see CONTRIBUTING.md).
+# Keep "Require review from Code Owners" OFF: with one owner per folder, nobody could merge
+# a PR to their own service, because authors can't approve their own PRs.
+#
+# TODO (SCRUM-18): uncomment the role A, C and D lines with real usernames when teammates join.
+
+/services/mcp-server/  @Emre-Kurubas
+/services/audit/       @Emre-Kurubas
+/tools/                @Emre-Kurubas
+# /services/collector/   @role-a-username
+# /fixtures/             @role-a-username
+# /services/ahp-host/    @role-c-username
+# /services/panel/       @role-d-username
+# /tests/e2e/            @role-d-username
+
+# Contracts and wiring: everyone is requested. Add the other three usernames to these lines.
+/contracts/            @Emre-Kurubas
+/docker-compose.yml    @Emre-Kurubas
+/.github/              @Emre-Kurubas

@@ -1,0 +1,14 @@
+{
+  "strings": [
+    "CANARY-SSID-DO-NOT-LEAK",
+    "02:00:5e:10:20:30",
+    "02:00:5e:aa:bb:cc",
+    "192.0.2.44",
+    "192.0.2.1",
+    "hunter2-FAKE-PASSWORD",
+    "tok_FAKE_0123456789",
+    "SERIAL-FAKE-998877",
+    "candidate-A",
+    "candidate-B"
+  ]
+}

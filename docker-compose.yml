@@ -1,0 +1,74 @@
+# D1 lab: one machine, five services, one network per allowed connection.
+#
+#   collector ──collector-net──▶ mcp-server ──mcp-net──▶ ahp-host ──ui-net──▶ panel
+#       │                            │                      │
+#  audit-collector-net        audit-mcp-net          audit-ahp-net
+#       └────────────────────────────┴──────────────────────┴──▶ audit
+#
+# Networks marked internal: true have no route to the internet or the host.
+# Only panel (5173) and ahp-host (8080) are published, and only on 127.0.0.1.
+# tests/e2e/test_isolation.py checks these boundaries.
+
+name: d1-lab
+
+services:
+  audit:
+    build: { context: ., dockerfile: services/audit/Dockerfile }
+    volumes: [audit-data:/data]
+    networks: [audit-collector-net, audit-mcp-net, audit-ahp-net]
+    restart: unless-stopped
+
+  collector:
+    build: { context: ., dockerfile: services/collector/Dockerfile }
+    environment:
+      SOURCE: replay            # "serial" is blocked until the D1-0 gates pass
+      REPLAY_INTERVAL_S: "1.5"
+      REPLAY_LOOP: "true"
+    networks: [collector-net, audit-collector-net]
+    depends_on:
+      audit: { condition: service_healthy }
+    restart: unless-stopped
+
+  mcp-server:
+    build: { context: ., dockerfile: services/mcp-server/Dockerfile }
+    networks: [collector-net, mcp-net, audit-mcp-net]
+    depends_on:
+      collector: { condition: service_healthy }
+      audit: { condition: service_healthy }
+    restart: unless-stopped
+
+  ahp-host:
+    build: { context: ., dockerfile: services/ahp-host/Dockerfile }
+    environment:
+      ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [mcp-net, ui-net, audit-ahp-net]
+    depends_on:
+      mcp-server: { condition: service_healthy }
+    restart: unless-stopped
+
+  panel:
+    build: { context: ., dockerfile: services/panel/Dockerfile }
+    ports: ["127.0.0.1:5173:8080"]
+    networks: [ui-net]
+    depends_on: [ahp-host]
+    restart: unless-stopped
+
+  # Test-only. Run with: docker compose --profile test run --rm harness
+  harness:
+    profiles: [test]
+    build: { context: ., dockerfile: tests/Dockerfile }
+    networks: [mcp-net, ui-net]
+    depends_on:
+      ahp-host: { condition: service_started }
+
+networks:
+  collector-net:       { internal: true }
+  mcp-net:             { internal: true }
+  audit-collector-net: { internal: true }
+  audit-mcp-net:       { internal: true }
+  audit-ahp-net:       { internal: true }
+  ui-net: {}           # must be non-internal so the published ports work
+
+volumes:
+  audit-data:

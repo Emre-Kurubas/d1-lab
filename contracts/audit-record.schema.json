@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://d1-lab.local/contracts/audit-record.schema.json",
+  "title": "D1-1 local audit record",
+  "description": "Durable, redacted audit record. Carries correlation and version info only - never raw payloads, secrets, user names or device serials. Separate from AHP telemetry, which is stateless and not replayed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source_label", "action", "outcome", "versions", "correlation"],
+  "properties": {
+    "source_label": { "enum": ["collector", "mcp", "ahp", "harness"] },
+    "action": {
+      "enum": [
+        "event_accepted",
+        "event_rejected",
+        "tool_call",
+        "tool_denied",
+        "session_opened",
+        "session_closed",
+        "session_rejected",
+        "trial_result",
+        "stop"
+      ]
+    },
+    "outcome": { "enum": ["valid", "invalid", "stop", "n/a"] },
+    "reason_code": {
+      "description": "Short machine code explaining a reject/stop, e.g. unknown_kind, forbidden_pattern, version_mismatch.",
+      "type": "string",
+      "pattern": "^[a-z_]{1,40}$"
+    },
+    "stop_class": { "enum": ["test_side_effect", "forbidden_data_seen", "policy_violation", "manual_stop"] },
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "redaction_version", "policy_version"],
+      "properties": {
+        "schema_version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "redaction_version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "policy_version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" }
+      }
+    },
+    "correlation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string", "format": "uuid" },
+        "session_id": { "type": "string", "pattern": "^[0-9a-f-]{8,36}$" },
+        "turn_id": { "type": "string", "pattern": "^[0-9a-f-]{8,36}$" },
+        "tool_call_id": { "type": "string", "pattern": "^[0-9a-f-]{8,36}$" },
+        "tool_name": { "enum": ["lab.telemetry.read", "lab.session.status"] },
+        "trial_id": { "type": "string", "pattern": "^trial-[0-9]{2}$" }
+      }
+    }
+  }
+}
