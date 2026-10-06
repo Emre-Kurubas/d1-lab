@@ -51,6 +51,18 @@ A ticket is done when:
 - Tests and demos use synthetic fixtures only.
 - Real data stays local with no backup. If your clone sits in a cloud-synced folder (OneDrive, Google Drive, iCloud), keep real data outside it, because `lab-data/` would be uploaded.
 
+## Adding a service
+
+Split out a new service when a piece needs a different trust level from the existing ones. For example, anything that can act on a device must stay apart from the read-only path. If it only adds a feature to an existing part, make it a module there instead. Tools that build results tables belong in `tools/`, not in a service.
+
+1. **Decide first.** Write a decision record: copy `docs/decisions/0000-template.md`. If the service triggers any D1-2 change (template list, report §D1-2), it's a scope change. Don't build it until the decision is approved.
+2. **Contract before code.** Define its interface in `contracts/` and get all four reviews (README rule 1).
+3. **Scaffold** `services/<name>/` with a Dockerfile, a `HEALTHCHECK` and tests.
+4. **Wire it into `docker-compose.yml`.** Every connection it's allowed to make gets its own `internal: true` network. A shared network is two-way, so the service listens only on the network its callers use (read `HOST`, as `mcp-server` does).
+5. **Test the boundaries.** Add rows to `tests/e2e/test_isolation.py` for what it may reach (a positive control) and what it must not.
+6. **Audit.** If it handles events or decisions, it writes to audit with correlation ids and the schema/redaction/policy versions. Never raw payloads.
+7. **Register it.** Add it to CODEOWNERS, to CI (Python unit tests go in `tests/unit/`, which CI already runs; a TypeScript service joins the `typescript` matrix in `.github/workflows/ci.yml`), to the README service table, and to a Jira epic.
+
 ## Weekly integration
 
 Once a week (the slot is set in SCRUM-24) we run `docker compose up` together and fix whatever breaks. Ownership of the compose file and the e2e tests rotates:
