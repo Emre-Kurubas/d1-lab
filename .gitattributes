@@ -1,0 +1,2 @@
+# Everything runs in Linux containers and Ubuntu CI: keep LF on every OS.
+* text=auto eol=lf
