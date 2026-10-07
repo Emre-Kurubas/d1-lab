@@ -6,10 +6,10 @@ How the four of us work on `d1-lab`. Change this file through a PR, like anythin
 
 | Role | Owns | Person |
 |---|---|---|
-| A | `services/collector/`, `fixtures/`, lab hardware | _TBD_ |
+| A | `services/collector/`, `fixtures/`, lab hardware | @sertaac |
 | B | `services/mcp-server/`, `services/audit/`, `tools/` | @Emre-Kurubas |
-| C | `services/ahp-host/` | _TBD_ |
-| D | `services/panel/`, `tests/e2e/` | _TBD_ |
+| C | `services/ahp-host/` | @Sharcano |
+| D | `services/panel/`, `tests/e2e/` | @CElt16 |
 
 `contracts/`, `docker-compose.yml` and `.github/` belong to everyone. In Jira, filter by the `role-A` … `role-D` and `role-team` labels.
 
