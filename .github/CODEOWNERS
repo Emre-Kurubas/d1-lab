@@ -2,8 +2,6 @@
 # Any one approval from someone other than the author is enough to merge (see CONTRIBUTING.md).
 # Keep "Require review from Code Owners" OFF: with one owner per folder, nobody could merge
 # a PR to their own service, because authors can't approve their own PRs.
-#
-# TODO (SCRUM-18): add the role C username (ahp-host) when the fourth teammate joins.
 
 # Role A: collector and hardware
 /services/collector/   @sertaac
@@ -15,13 +13,13 @@
 /tools/                @Emre-Kurubas
 
 # Role C: AHP host
-# /services/ahp-host/    @role-c-username
+/services/ahp-host/    @Sharcano
 
 # Role D: panel and testing
 /services/panel/       @CElt16
 /tests/e2e/            @CElt16
 
-# Contracts and wiring: everyone is requested. Add role C here too.
-/contracts/            @Emre-Kurubas @sertaac @CElt16
-/docker-compose.yml    @Emre-Kurubas @sertaac @CElt16
-/.github/              @Emre-Kurubas @sertaac @CElt16
+# Contracts and wiring: everyone is requested.
+/contracts/            @Emre-Kurubas @sertaac @Sharcano @CElt16
+/docker-compose.yml    @Emre-Kurubas @sertaac @Sharcano @CElt16
+/.github/              @Emre-Kurubas @sertaac @Sharcano @CElt16
