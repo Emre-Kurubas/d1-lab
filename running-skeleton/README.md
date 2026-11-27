@@ -1,7 +1,7 @@
 # IoT Firmware Security Analysis Tool – Running Skeleton
 
-SENG 491 – Group 03. This is the running skeleton of the tool designed in our SDD
-(`SENG491_Group03_SDD_v1.2`). It has almost no features. Its job is to show that the main parts
+SENG 491 – Group 03. This is the running skeleton of the tool described in the Group 03 Software Design Description.
+It has almost no features. Its job is to show that the main parts
 of the system work together:
 
 ```
@@ -59,7 +59,8 @@ your `PATH` (for example `/usr/local/bin`).
 ## Install
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Emre-Kurubas/d1-lab.git
+cd d1-lab
 cd running-skeleton
 
 # backend
@@ -152,6 +153,8 @@ export, pinned tool versions (`versions.lock`) and the run time limit. Each is d
 and will be added on top of this structure.
 
 ## Screenshots
+
+The [Group 03 Part B submission](docs/submission/SENG491_Group03_Skeleton.pdf) shows the [sample files selected before analysis](docs/submission/start.png) and the [stored run after reloading the page](docs/submission/results.png). Run #0001 completed with 31 extracted lines. Gitleaks 8.30.1 and the custom scanner each reported one finding.
 
 Start analysis screen with two stored runs (taken on a machine without Gitleaks, so its step is
 shown as failed and the outcome is partial):
