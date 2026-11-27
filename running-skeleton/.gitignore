@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# run data: SQLite file and per-run work areas (may hold extracted secrets)
+backend/data/
+
+# generated sample image
+samples/*.bin
+
+# frontend
+frontend/node_modules/
+frontend/dist/
