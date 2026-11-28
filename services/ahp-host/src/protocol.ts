@@ -33,9 +33,12 @@ export function startServer(): void {
   wss.on("connection", (ws: WebSocket, _req: IncomingMessage) => {
     const clientSessionId = randomUUID();
     let initialized = false;
+    // Live updates start only once the initialize response is on the wire, so a
+    // client always reads that response first, never a session/changed.
+    let live = false;
 
     const send = (msg: object) => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ jsonrpc: "2.0", ...msg }));
-    const onChange = (change: object) => initialized && send({ method: "session/changed", params: change });
+    const onChange = (change: object) => live && send({ method: "session/changed", params: change });
     session.on("change", onChange);
 
     ws.on("message", async (data) => {
@@ -55,7 +58,11 @@ export function startServer(): void {
         }
         initialized = true;
         await audit({ action: "session_opened", outcome: "n/a", correlation: { session_id: clientSessionId } });
-        return send({ id: msg.id, result: { protocolVersion: "0.9.0", clientSessionId, snapshot: session.snapshot() } });
+        // No await between these two lines: changes before this point are in the
+        // snapshot, changes after it arrive as session/changed.
+        send({ id: msg.id, result: { protocolVersion: "0.9.0", clientSessionId, snapshot: session.snapshot() } });
+        live = true;
+        return;
       }
 
       // Read-only surface: nothing else is callable from a panel.
