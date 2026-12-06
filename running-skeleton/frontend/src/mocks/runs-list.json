@@ -1,0 +1,102 @@
+[
+  {
+    "id": 7,
+    "name": "lab-fw",
+    "firmware_name": "lab-fw.bin",
+    "state": "finished",
+    "outcome": "completed_with_partial_results",
+    "outcome_reason": "did not succeed: trufflehog",
+    "started_at": "2026-12-06T10:02:11Z",
+    "finished_at": "2026-12-06T10:02:16Z",
+    "steps": [
+      {
+        "name": "extraction",
+        "status": "succeeded",
+        "finding_count": 55,
+        "error_reason": null
+      },
+      {
+        "name": "custom_scanner",
+        "status": "succeeded",
+        "finding_count": 2,
+        "error_reason": null
+      },
+      {
+        "name": "gitleaks",
+        "status": "succeeded",
+        "finding_count": 2,
+        "error_reason": null
+      },
+      {
+        "name": "trufflehog",
+        "status": "failed",
+        "finding_count": null,
+        "error_reason": "trufflehog is not installed"
+      },
+      {
+        "name": "assembly",
+        "status": "succeeded",
+        "finding_count": 3,
+        "error_reason": null
+      },
+      {
+        "name": "cve_matching",
+        "status": "succeeded",
+        "finding_count": 10,
+        "error_reason": null
+      }
+    ],
+    "secret_count": 3,
+    "cve_count": 10
+  },
+  {
+    "id": 6,
+    "name": "lab-fw",
+    "firmware_name": "lab-fw.bin",
+    "state": "finished",
+    "outcome": "failed",
+    "outcome_reason": "no detector step succeeded",
+    "started_at": "2026-12-05T16:40:02Z",
+    "finished_at": "2026-12-05T16:40:03Z",
+    "steps": [
+      {
+        "name": "extraction",
+        "status": "failed",
+        "finding_count": null,
+        "error_reason": "internal error (UnicodeDecodeError)"
+      },
+      {
+        "name": "custom_scanner",
+        "status": "not_run",
+        "finding_count": null,
+        "error_reason": "extraction did not succeed"
+      },
+      {
+        "name": "gitleaks",
+        "status": "not_run",
+        "finding_count": null,
+        "error_reason": "extraction did not succeed"
+      },
+      {
+        "name": "trufflehog",
+        "status": "not_run",
+        "finding_count": null,
+        "error_reason": "extraction did not succeed"
+      },
+      {
+        "name": "assembly",
+        "status": "not_run",
+        "finding_count": null,
+        "error_reason": "no detector step succeeded"
+      },
+      {
+        "name": "cve_matching",
+        "status": "succeeded",
+        "finding_count": 0,
+        "error_reason": null
+      }
+    ],
+    "secret_count": 0,
+    "cve_count": 0
+  }
+]

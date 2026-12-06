@@ -1,60 +1,126 @@
-﻿"""Smoke tests: UI-independent checks that API, pipeline and database are connected."""
-import os
-import shutil
-import tempfile
+﻿"""API tests: background runs, 202 / 409 / 422 / 404, no secret value anywhere, and the contract."""
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
 
-os.environ["FWSEC_DATA_DIR"] = tempfile.mkdtemp(prefix="fwsec-test-")
+import pytest
+from fastapi.testclient import TestClient
 
-from fastapi.testclient import TestClient  # noqa: E402
+from app import runner, store, tools
+from app.cve import Component
+from app.main import app
+from conftest import CERT, PASSWORD, PEM, TOKEN, firmware
 
-from app.main import app  # noqa: E402
-
-SBOM = b'{"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}'
-PEM_HEADER = b"-----BEGIN " + b"RSA PRIVATE KEY-----"   # split so this file is not itself flagged
-FIRMWARE = bytes([0xE9]) + bytes(64) + b"\x00" + PEM_HEADER + b"\x00" + b"hello world\x00"
+ROOT = Path(__file__).resolve().parents[2]
+MOCK = ROOT / "frontend" / "src" / "mocks" / "run-finished.json"
+SBOM = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
+    {"bom-ref": "zlib", "name": "zlib", "version": "1.2.12", "cpe": "cpe:2.3:a:zlib:zlib:1.2.12:*:*:*:*:*:*:*"},
+    {"bom-ref": "lwip", "name": "lwip", "purl": "pkg:generic/lwip"}]}).encode()
+FIRMWARE = firmware('{"wifi_ssid":"LabNet","wifi_pass":"' + PASSWORD + '"}', PEM,
+                    "Authorization: Bearer " + TOKEN, CERT)
 
 
 def client() -> TestClient:
     return TestClient(app, base_url="http://127.0.0.1")
 
 
+def post(c, fw=FIRMWARE, sbom=SBOM, **kw):
+    return c.post("/api/runs", files={"firmware": ("lab-fw.bin", fw), "sbom": ("lab-fw.cdx.json", sbom)}, **kw)
+
+
+def wait_finished(c, run_id: int, timeout: float = 60) -> dict:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        run = c.get(f"/api/runs/{run_id}").json()
+        if run["state"] == "finished":
+            return run
+        time.sleep(0.1)
+    raise AssertionError("run did not finish")
+
+
+@pytest.fixture
+def no_tools(monkeypatch):
+    monkeypatch.setattr(tools, "find", lambda _name: None)
+
+
 def test_rejected_input_creates_no_run():
     with client() as c:
         before = len(c.get("/api/runs").json())
-        r = c.post("/api/runs", files={"firmware": ("notes.txt", b"hello"), "sbom": ("bom.json", SBOM)})
+        r = post(c, fw=b"hello")
         assert r.status_code == 422
         assert "not a supported ESP32 image" in r.json()["detail"]
         assert len(c.get("/api/runs").json()) == before
 
 
-def test_accepted_input_runs_all_steps_and_is_stored():
+def test_unknown_run_is_404():
     with client() as c:
-        r = c.post("/api/runs", files={"firmware": ("esp32-app.bin", FIRMWARE), "sbom": ("bom.json", SBOM)})
-        assert r.status_code == 201, r.text
-        run = r.json()
-        steps = {s["name"]: s for s in run["steps"]}
-        assert steps["extraction"]["status"] == "succeeded"
-        assert steps["custom_scanner"] == {**steps["custom_scanner"], "status": "succeeded", "finding_count": 1}
-        if shutil.which("gitleaks"):
-            assert steps["gitleaks"]["status"] == "succeeded"
-            assert run["outcome"] == "completed"
-        else:  # a missing tool is a failed step, never "zero findings"
-            assert steps["gitleaks"]["status"] == "failed"
-            assert steps["gitleaks"]["finding_count"] is None
-            assert run["outcome"] == "completed_with_partial_results"
+        assert c.get("/api/runs/999999").status_code == 404
+
+
+def test_post_answers_202_at_once_and_the_run_finishes_in_the_background(no_tools):
+    with client() as c:
+        r = post(c)
+        assert r.status_code == 202, r.text
+        run_id = r.json()["run_id"]
+        assert c.get(f"/api/runs/{run_id}").json()["state"] in ("in_progress", "finished")
+        run = wait_finished(c, run_id)
         assert run["id"] in [x["id"] for x in c.get("/api/runs").json()]
 
 
-def test_tool_that_cannot_start_is_a_failed_step(monkeypatch):
-    from app import pipeline
-    monkeypatch.setattr(pipeline.shutil, "which", lambda _name: os.path.join(tempfile.gettempdir(), "no-such-gitleaks"))
+def test_missing_tools_are_failed_steps_never_zero_findings(no_tools):
     with client() as c:
-        r = c.post("/api/runs", files={"firmware": ("esp32-app.bin", FIRMWARE), "sbom": ("bom.json", SBOM)})
-        assert r.status_code == 201, r.text
-        run = r.json()
-        steps = {s["name"]: s for s in run["steps"]}
-        assert steps["gitleaks"]["status"] == "failed" and steps["gitleaks"]["finding_count"] is None
-        assert run["state"] == "finished" and run["outcome"] == "completed_with_partial_results"
+        run = wait_finished(c, post(c).json()["run_id"])
+    steps = {s["name"]: s for s in run["steps"]}
+    for name, tool in (("gitleaks", "gitleaks"), ("trufflehog", "trufflehog"), ("cve_matching", "grype")):
+        assert steps[name]["status"] == "failed", name
+        assert steps[name]["error_reason"] == f"{tool} is not installed"
+        assert steps[name]["finding_count"] is None
+    assert steps["custom_scanner"] == {**steps["custom_scanner"], "status": "succeeded", "finding_count": 2}
+    assert steps["assembly"] == {**steps["assembly"], "status": "succeeded", "finding_count": 2}
+    assert run["outcome"] == "completed_with_partial_results"
+    assert run["outcome_reason"] == "did not succeed: gitleaks, trufflehog, cve_matching"
+    assert sorted(s["category"] for s in run["secrets"]) == ["password", "private_key"]
+    assert run["components"] == [] and run["cves"] == []
+
+
+def test_second_run_while_one_is_running_is_409_and_creates_nothing():
+    with client() as c:
+        before = len(c.get("/api/runs").json())
+        runner.reserve()   # as if an analysis were running
+        try:
+            r = post(c)
+        finally:
+            runner.release()
+        assert r.status_code == 409
+        assert "already running" in r.json()["detail"]
+        assert len(c.get("/api/runs").json()) == before
+
+
+def test_no_secret_value_in_the_api_or_the_database(no_tools):
+    with client() as c:
+        run_id = post(c).json()["run_id"]
+        run = wait_finished(c, run_id)
+        api_text = json.dumps(run) + json.dumps(c.get("/api/runs").json())
+    con = store.connect()
+    try:
+        db_text = "\n".join(con.iterdump())
+    finally:
+        con.close()
+    pem_body = PEM.splitlines()[1]
+    for value in (PASSWORD, TOKEN, pem_body):
+        assert value not in api_text and value not in db_text
+    assert "fingerprint" not in api_text
+
+
+def test_run_left_in_progress_by_a_crash_is_failed_interrupted_on_start():
+    run_id = store.create_run("x", "x.bin", "a", "b", ["extraction", "custom_scanner"], {})
+    store.set_step(run_id, "extraction", "running")
+    store.init()
+    run = store.get_run(run_id)
+    assert (run["state"], run["outcome"], run["outcome_reason"]) == ("finished", "failed", "interrupted")
+    assert [(s["name"], s["status"]) for s in run["steps"]] == [("extraction", "failed"), ("custom_scanner", "not_run")]
 
 
 def test_other_host_is_refused():
@@ -65,7 +131,58 @@ def test_other_host_is_refused():
 def test_post_from_another_site_is_refused_and_creates_no_run():
     with client() as c:
         before = len(c.get("/api/runs").json())
-        r = c.post("/api/runs", headers={"Origin": "http://evil.example"},
-                   files={"firmware": ("esp32-app.bin", FIRMWARE), "sbom": ("bom.json", SBOM)})
+        r = post(c, headers={"Origin": "http://evil.example"})
         assert r.status_code == 403
         assert len(c.get("/api/runs").json()) == before
+
+
+# --- contract: the UI's mock and the real answer have the same keys ---------------------------
+
+def keys(value, path="$"):
+    """Every key path of a JSON value; list items are described by their first element."""
+    if isinstance(value, dict):
+        out = set()
+        for k, v in value.items():
+            out |= {f"{path}.{k}"} | keys(v, f"{path}.{k}")
+        return out
+    if isinstance(value, list) and value:
+        return keys(value[0], f"{path}[]")
+    return set()
+
+
+def test_run_answer_matches_the_ui_contract(no_tools):
+    mock = json.loads(MOCK.read_text(encoding="utf-8"))
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+    # without tools there are no components or CVEs: compare those lists with a stored one
+    store.save_components(run["id"], [Component("zlib", "1.2.12", "zlib", "matched", None, ["CVE-2022-37434"])])
+    run = store.get_run(run["id"])
+    assert keys(run) == keys(mock)
+
+
+# --- end to end with the real tools (skipped where they are not installed) -------------------
+
+needs_tools = pytest.mark.skipif(not all(tools.find(t) for t in ("gitleaks", "trufflehog", "grype")),
+                                 reason="gitleaks, trufflehog and grype are not all installed")
+
+
+@needs_tools
+def test_end_to_end_with_real_tools_on_the_demo_sample():
+    subprocess.run([sys.executable, str(ROOT / "samples" / "make_sample_firmware.py")], check=True, capture_output=True)
+    fw = (ROOT / "samples" / "demo-firmware.bin").read_bytes()
+    sbom = (ROOT / "samples" / "demo-sbom.cdx.json").read_bytes()
+    with client() as c:
+        run = wait_finished(c, post(c, fw=fw, sbom=sbom).json()["run_id"], timeout=180)
+    assert run["outcome"] == "completed", run["outcome_reason"]
+    found = sorted((s["category"], sorted(h["detector"] for h in s["hits"])) for s in run["secrets"])
+    assert found == [
+        ("api_key", ["gitleaks", "trufflehog"]),
+        ("password", ["custom_scanner"]),
+        ("private_key", ["custom_scanner", "gitleaks", "trufflehog"]),
+    ]
+    assert all(s["location_status"] == "established" for s in run["secrets"])
+    cves = {(c["component"], c["cve_id"]) for c in run["cves"]}
+    assert {("zlib", "CVE-2022-37434"), ("cJSON", "CVE-2019-11834"), ("libexpat", "CVE-2022-25235"),
+            ("libexpat", "CVE-2022-23852"), ("mbedtls", "CVE-2023-43615")} <= cves
+    lwip = next(c for c in run["components"] if c["name"] == "lwip")
+    assert (lwip["check_status"], lwip["reason"]) == ("not_evaluated", "version missing")

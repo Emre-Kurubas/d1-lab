@@ -1,0 +1,239 @@
+{
+  "id": 7,
+  "name": "lab-fw",
+  "firmware_name": "lab-fw.bin",
+  "state": "finished",
+  "outcome": "completed_with_partial_results",
+  "outcome_reason": "did not succeed: trufflehog",
+  "started_at": "2026-12-06T10:02:11Z",
+  "finished_at": "2026-12-06T10:02:16Z",
+  "steps": [
+    {
+      "name": "extraction",
+      "status": "succeeded",
+      "finding_count": 55,
+      "error_reason": null
+    },
+    {
+      "name": "custom_scanner",
+      "status": "succeeded",
+      "finding_count": 2,
+      "error_reason": null
+    },
+    {
+      "name": "gitleaks",
+      "status": "succeeded",
+      "finding_count": 2,
+      "error_reason": null
+    },
+    {
+      "name": "trufflehog",
+      "status": "failed",
+      "finding_count": null,
+      "error_reason": "trufflehog is not installed"
+    },
+    {
+      "name": "assembly",
+      "status": "succeeded",
+      "finding_count": 3,
+      "error_reason": null
+    },
+    {
+      "name": "cve_matching",
+      "status": "succeeded",
+      "finding_count": 10,
+      "error_reason": null
+    }
+  ],
+  "firmware_sha256": "cb9936f5897a0d8f329f1388e7e1a0d04f33bfab7fb15b126153c3d09cc73a34",
+  "sbom_sha256": "0acc9de93dfc9db971a3c170acd51c5cda7fe56bf222b34d7e1d4add2d2f7cc4",
+  "provenance": {
+    "tool_versions": {
+      "gitleaks": "8.21.2",
+      "trufflehog": null,
+      "grype": "0.122.1"
+    },
+    "rule_set_version": "0.2",
+    "cve_snapshot": "schema v6.1.10, built 2026-12-06T06:20:04Z",
+    "step_settings": {
+      "min_string_length": 6,
+      "run_time_limit_s": 600
+    }
+  },
+  "secrets": [
+    {
+      "id": 1,
+      "category": "password",
+      "value_status": "isolated",
+      "location_status": "established",
+      "hits": [
+        {
+          "detector": "custom_scanner",
+          "rule_id": "CS-PWD-01",
+          "byte_start": 7238,
+          "byte_end": 7254
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "category": "private_key",
+      "value_status": "isolated",
+      "location_status": "established",
+      "hits": [
+        {
+          "detector": "custom_scanner",
+          "rule_id": "CS-PEM-01",
+          "byte_start": 9488,
+          "byte_end": 11162
+        },
+        {
+          "detector": "gitleaks",
+          "rule_id": "private-key",
+          "byte_start": 9488,
+          "byte_end": 11162
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "category": "api_key",
+      "value_status": "isolated",
+      "location_status": "established",
+      "hits": [
+        {
+          "detector": "gitleaks",
+          "rule_id": "github-pat",
+          "byte_start": 14617,
+          "byte_end": 14657
+        }
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": 1,
+      "name": "zlib",
+      "version": "1.2.12",
+      "check_status": "matched",
+      "reason": null
+    },
+    {
+      "id": 2,
+      "name": "cJSON",
+      "version": "1.7.10",
+      "check_status": "matched",
+      "reason": null
+    },
+    {
+      "id": 3,
+      "name": "libexpat",
+      "version": "2.4.3",
+      "check_status": "matched",
+      "reason": null
+    },
+    {
+      "id": 4,
+      "name": "mbedtls",
+      "version": "3.4.0",
+      "check_status": "matched",
+      "reason": null
+    },
+    {
+      "id": 5,
+      "name": "log",
+      "version": "5.1.2",
+      "check_status": "no_known_cve",
+      "reason": null
+    },
+    {
+      "id": 6,
+      "name": "lwip",
+      "version": null,
+      "check_status": "not_evaluated",
+      "reason": "version missing"
+    }
+  ],
+  "cves": [
+    {
+      "id": 1,
+      "component_id": 1,
+      "component": "zlib",
+      "version": "1.2.12",
+      "cve_id": "CVE-2022-37434",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 4,
+      "component_id": 2,
+      "component": "cJSON",
+      "version": "1.7.10",
+      "cve_id": "CVE-2019-11834",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 10,
+      "component_id": 3,
+      "component": "libexpat",
+      "version": "2.4.3",
+      "cve_id": "CVE-2022-23852",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 11,
+      "component_id": 3,
+      "component": "libexpat",
+      "version": "2.4.3",
+      "cve_id": "CVE-2022-25235",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 63,
+      "component_id": 4,
+      "component": "mbedtls",
+      "version": "3.4.0",
+      "cve_id": "CVE-2023-43615",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 63,
+      "component_id": 4,
+      "component": "mbedtls",
+      "version": "3.4.0",
+      "cve_id": "CVE-2023-43615",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 61,
+      "component_id": 4,
+      "component": "mbedtls",
+      "version": "3.4.0",
+      "cve_id": "CVE-2023-45199",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 66,
+      "component_id": 4,
+      "component": "mbedtls",
+      "version": "3.4.0",
+      "cve_id": "CVE-2024-23170",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 62,
+      "component_id": 4,
+      "component": "mbedtls",
+      "version": "3.4.0",
+      "cve_id": "CVE-2024-23775",
+      "matching_tool": "grype"
+    },
+    {
+      "id": 67,
+      "component_id": 4,
+      "component": "mbedtls",
+      "version": "3.4.0",
+      "cve_id": "CVE-2024-45157",
+      "matching_tool": "grype"
+    }
+  ]
+}

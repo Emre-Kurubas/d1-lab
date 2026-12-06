@@ -1,4 +1,4 @@
-"""API Layer (SDD 4.2 / 5.2): two REST endpoints, and the built web UI on the same port."""
+"""API Layer (SDD 4.2 / 5.2): the REST endpoints of docs/api-contract.md, and the built web UI on the same port."""
 import hashlib
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -8,7 +8,9 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import pipeline, store
+from . import runner, store
+from .extraction import MIN_STRING_LENGTH
+from .outcome import STEPS
 from .validation import Rejected, validate
 
 UI_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -39,36 +41,54 @@ async def local_only(request: Request, call_next):
 
 @app.get("/api/runs")
 def list_runs() -> list[dict]:
-    """The stored runs, newest first, each with its step statuses."""
+    """The stored runs, newest first: step statuses and counts, no findings."""
     return store.list_runs()
 
 
-@app.post("/api/runs", status_code=201)
-def create_run(firmware: UploadFile = File(...), sbom: UploadFile = File(...)) -> dict:
-    """Validate the two files, create a run, run its steps and return the finished run.
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: int) -> dict:
+    """Everything about one run (docs/api-contract.md). While it runs, the same shape with
+    state "in_progress"; the UI polls this every 2 seconds."""
+    run = store.get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="No such run.")
+    return run
 
-    A plain (sync) function: FastAPI runs it in a worker thread, so the blocking tool calls
-    do not stop the server from answering other requests.
+
+@app.post("/api/runs", status_code=202)
+def create_run(firmware: UploadFile = File(...), sbom: UploadFile = File(...)) -> dict:
+    """Validate the two files, create a run and start it in the background: answers at once.
+
+    422: a file was rejected. 409: another analysis is running. Neither creates a run.
     """
     fw, sb = firmware.file.read(), sbom.file.read()
     try:
         validate(fw, sb)
     except Rejected as exc:
         raise HTTPException(status_code=422, detail=f"Rejected: {exc} No run was created.")
+    try:
+        runner.reserve()
+    except runner.Busy:
+        raise HTTPException(status_code=409, detail="An analysis is already running. No run was created.")
 
-    firmware_name = Path(firmware.filename or "firmware.bin").name
-    run_id = store.create_run(
-        name=Path(firmware_name).stem[:80],
-        firmware_name=firmware_name[:255],
-        firmware_sha256=hashlib.sha256(fw).hexdigest(),
-        sbom_sha256=hashlib.sha256(sb).hexdigest(),
-        steps=pipeline.STEPS,
-    )
-    work = store.work_area(run_id)
-    (work / "firmware.bin").write_bytes(fw)
-    (work / "sbom.json").write_bytes(sb)
-    pipeline.run_analysis(run_id, work)
-    return store.get_run(run_id)
+    try:
+        firmware_name = Path(firmware.filename or "firmware.bin").name
+        run_id = store.create_run(
+            name=Path(firmware_name).stem[:80],
+            firmware_name=firmware_name[:255],
+            firmware_sha256=hashlib.sha256(fw).hexdigest(),
+            sbom_sha256=hashlib.sha256(sb).hexdigest(),
+            steps=STEPS,
+            step_settings={"min_string_length": MIN_STRING_LENGTH, "run_time_limit_s": runner.RUN_TIME_LIMIT_S},
+        )
+        work = store.work_area(run_id)
+        (work / "firmware.bin").write_bytes(fw)
+        (work / "sbom.json").write_bytes(sb)
+        runner.start(run_id, work)
+    except BaseException:
+        runner.release()
+        raise
+    return {"run_id": run_id}
 
 
 if UI_DIR.is_dir():
