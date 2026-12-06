@@ -1,163 +1,207 @@
-# IoT Firmware Security Analysis Tool – Running Skeleton
+# IoT Firmware Security Analysis Tool – MVP vertical slice
 
-SENG 491 – Group 03. This is the running skeleton of the tool designed in our SDD
-(`SENG491_Group03_SDD_v1.2`). It has almost no features. Its job is to show that the main parts
-of the system work together:
+SENG 491 – Group 03. The tool of our SDD (`SENG491_Group03_SDD_v1.2`), built along the plan of
+`MVP_Uygulama_Mimarisi_v0.1`. This folder started as the running skeleton; it now runs the
+whole target flow of the MVP (doc section 0.2) end to end, on a synthetic sample:
 
 ```
- Web UI (React)  ──HTTP──►  API (FastAPI)  ──►  Input Validation
- one screen                 POST /api/runs        │
-                            GET  /api/runs        ▼
-                                  │          Run Orchestrator ──► text extraction
-                                  │                │          ──► Gitleaks (external tool)
-                                  ▼                ▼          ──► custom scanner (1 rule)
-                              Run Store  ◄─────────┘
-                          SQLite + one work area per run
+ Browser (React)                     Backend (FastAPI, 127.0.0.1:8000)
+ ─────────────────                   ──────────────────────────────────────────────────────
+ 1 firmware.bin + sbom.cdx.json ──►  POST /api/runs ─► validate ─► run (in_progress)
+   ◄── 202 {"run_id": 7}                                   │ background thread, one run at a time
+ 2 every 2 s GET /api/runs/7 ──►    extraction ─► custom_scanner ─► gitleaks ─► trufflehog
+   ◄── step statuses                       └──────────────► assembly (one finding per secret)
+ 3 finished: secrets, CVEs,          cve_matching (SBOM ─► Grype, offline)
+   details                           └─► SQLite: run, step, secret_finding, detector_hit,
+                                                 sbom_component, cve_finding
 ```
 
-One screen calls one API endpoint, which writes a run to the SQLite database; the same screen
-reads the stored runs back through a second endpoint. On the way, the run calls one real
-external tool (Gitleaks), because whether our tools work together is the biggest early risk.
+Not in it yet (later milestones of the plan): the real ESP-IDF test firmware and answer key (M1),
+the evaluator with precision / recall (M4), export, delete and reveal.
 
 ## What it does
 
-1. You pick a firmware image and an SBOM on the **Start analysis** screen and press *Start analysis*.
-2. The server checks the files. A file that is not an ESP32 image (first byte `0xE9`) or an SBOM
-   that is not CycloneDX JSON is **rejected with a reason, and no run is created**.
-3. Otherwise it creates a run in the database and runs three steps:
-   - **Extraction** – pulls the readable text out of the binary image (like `strings`) and writes
-     a text file plus a *source map* (which bytes of the image each line came from).
-   - **Gitleaks** – runs `gitleaks dir <text file> --report-format json --exit-code 2` and counts
-     the findings in its JSON report.
-   - **Custom scanner** – one rule, `CS-PEM-01`, which finds PEM private keys.
-4. Each step gets its own status. A step that could not run is shown as **failed with a reason,
-   never as "0 findings"**. The run then gets one outcome: *Completed*, *Completed with partial
-   results* or *Failed*.
-5. The list of previous analyses shows every run with its outcome and step statuses.
+1. On **Start analysis** you choose a firmware image and its build SBOM. The server checks them:
+   a file that is not an ESP32 image (first byte `0xE9`) or an SBOM that is not CycloneDX JSON is
+   **rejected with a reason (422), and no run is created**. If an analysis is already running
+   the answer is **409**, and again nothing is created.
+2. Otherwise the server answers **202** at once and runs six steps in the background. The
+   Results screen shows each step's status, refreshed every 2 seconds:
 
-No secret value is stored or shown: the database holds only the number of findings per step.
+   | Step | Does |
+   |---|---|
+   | Extraction | readable text of the image (like `strings -n 6`) plus a source map: line *n* → its byte range in the image |
+   | Custom scanner | our rules, rule set 0.2: `CS-PEM-01` PEM private key, `CS-PWD-01` password in a JSON config, `CS-PWD-02` `password=…` |
+   | Gitleaks | `gitleaks dir` on the text |
+   | TruffleHog | `trufflehog filesystem --no-verification` on the text (never tries a key against a real service) |
+   | Assembly | hits with the same HMAC fingerprint become **one finding**, with every detector that found it |
+   | CVE matching | Grype on the SBOM, offline: component statuses and CVEs |
+
+3. A step that did not succeed is shown as **failed with its reason, never as "0 findings"**.
+   The run gets one outcome: *Completed*, *Completed with partial results*, *Failed* or
+   *Timed out* (time limit 600 s, `FWSEC_RUN_TIME_LIMIT_S`).
+4. The Results screen lists the secrets (category, the detectors that found it, the byte range
+   in the image), the CVEs per SBOM component, the components that could not be checked and why,
+   and the details of a finding and of the run (hashes, tool versions, rule set, CVE data).
+
+**No secret value is stored or shown.** The database holds categories, byte ranges and a keyed
+fingerprint (HMAC, key in `backend/data/fingerprint.key`); the API sends none of the values or
+fingerprints. The UI draws every value as `••••••••`. The raw tool reports, which do contain
+values, stay in `backend/data/runs/<id>/` (not in Git).
 
 ## Requirements
 
-Developed for the analysis workstation of the SDD (Kali Linux or Ubuntu). It also runs on
-Windows and macOS for development.
-
-| Tool | Version | Check with |
+| Tool | Version | Notes |
 |---|---|---|
-| Python | 3.11 or newer | `python3 --version` |
-| Node.js | 20.19+ or 22.12+ (needed by Vite) | `node --version` |
-| Gitleaks | 8.19 or newer (has the `gitleaks dir` command) | `gitleaks version` |
+| Python | 3.11 or newer | `python --version` |
+| Node.js | 20.19+ or 22.12+ (Vite) | `node --version` |
+| Gitleaks, TruffleHog, Grype | pinned in [`tools/versions.lock`](tools/versions.lock) | installed by the script below |
 
-Gitleaks is optional for starting the app: without it, the Gitleaks step is reported as
-`failed: gitleaks is not installed` and the run ends as *Completed with partial results*.
-
-Installing Gitleaks: on Kali, `sudo apt install gitleaks`. On Ubuntu the packaged version can be
-older than 8.19, so download `gitleaks_<version>_linux_x64.tar.gz` from
-<https://github.com/gitleaks/gitleaks/releases>, extract it and move `gitleaks` into a folder on
-your `PATH` (for example `/usr/local/bin`).
+Runs on Linux (Kali / Ubuntu, the SDD's analysis workstation), Windows and macOS. A missing
+tool does not stop the app: its step is `failed: <tool> is not installed` and the outcome is
+*Completed with partial results*.
 
 ## Install
 
 ```bash
 git clone <repository-url>
-cd running-skeleton
+cd d1-lab/running-skeleton
 
-# backend
+# 1. analysis tools into tools/bin (no root, no PATH change), plus Grype's CVE database (~100 MB, once)
+bash scripts/install_tools.sh                                   # Linux
+powershell -ExecutionPolicy Bypass -File scripts\install_tools.ps1   # Windows
+
+# 2. backend
 cd backend
-python3 -m venv .venv            # on Ubuntu you may first need: sudo apt install python3-venv
+python3 -m venv .venv            # Ubuntu may first need: sudo apt install python3-venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 cd ..
 
-# frontend
+# 3. frontend
 cd frontend
-npm install
+npm ci
 npm run build                    # writes frontend/dist, which the backend serves
 cd ..
 ```
+
+`scripts/check_tools.sh` (or `.ps1`) prints which tool versions the backend will use.
+The CVE database is only updated by running `grype db update` yourself; an analysis never goes
+online (FR-CVE-004).
 
 ## Run
 
 ```bash
 cd backend
-source .venv/bin/activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open <http://127.0.0.1:8000>. The server listens on the loopback interface only and answers only
-requests addressed to `127.0.0.1` or `localhost`. Any other request, and a request that changes
-something from a page of another site, gets `403` (SDD 5.2).
+Open <http://127.0.0.1:8000>. Keep the default single worker: the "one run at a time" lock lives
+in the process. The server answers only requests addressed to `127.0.0.1` / `localhost`.
 
-**Development mode** (UI reloads on every change): keep the backend running as above, then in a
-second terminal run `cd frontend && npm run dev` and open <http://127.0.0.1:5173>. Vite forwards
-`/api` to the backend.
+**Development mode:** keep the backend running, then `cd frontend && npm run dev` and open
+<http://127.0.0.1:5173>; Vite forwards `/api` to the backend.
+**Without a backend:** `VITE_USE_MOCK=1 npm run dev` answers every call from
+`frontend/src/mocks/` (the header then says *MOCK DATA*).
 
-## Try it
+## Demo
 
 ```bash
-python3 samples/make_sample_firmware.py     # writes samples/demo-firmware.bin
+python samples/make_sample_firmware.py   # writes samples/demo-firmware.bin (same file every time)
 ```
 
-On the Start analysis screen choose `samples/demo-firmware.bin` and `samples/demo-sbom.cdx.json`,
-then press *Start analysis*. Expected result:
+Choose `samples/demo-firmware.bin` and `samples/demo-sbom.cdx.json`, press *Start analysis*.
+The sample hides the planted items of the architecture doc (Table 3), all made up:
 
-| Step | With Gitleaks installed | Without Gitleaks |
+| Planted | How it sits in the image | Found by (measured) |
 |---|---|---|
-| Extraction | succeeded · 31 lines | succeeded · 31 lines |
-| Gitleaks | succeeded · 1 found | failed: gitleaks is not installed |
-| Custom scanner | succeeded · 1 found | succeeded · 1 found |
-| Outcome | Completed | Completed with partial results |
+| S1 password | `{"wifi_ssid":"LabNet","wifi_pass":"…"}` | Custom scanner only |
+| S2 private key | embedded PEM RSA key | Custom scanner, Gitleaks, TruffleHog → **one finding** |
+| S3 API key | `Authorization: Bearer ghp_…` | Gitleaks, TruffleHog → **one finding** |
+| N1 certificate (not a secret) | embedded PEM certificate | nobody (correct) |
 
-To see a rejection, choose any non-firmware file (for example this README) as the firmware image.
-The message *"Rejected: the file is not a supported ESP32 image. No run was created."* appears and
-the list does not change.
+Expected with all tools: outcome *Completed*, **3 secrets**; CVE matching finds all five
+candidate CVEs of the doc (zlib CVE-2022-37434, cJSON CVE-2019-11834, libexpat CVE-2022-25235 and
+CVE-2022-23852, mbedtls CVE-2023-43615) among ~68, and lists `lwip` as *not evaluated: version
+missing*.
+
+Things to show:
+
+- **Partial results:** rename `tools/bin/trufflehog(.exe)` and run again: TruffleHog is
+  `failed: trufflehog is not installed`, the outcome is *Completed with partial results*, the
+  three secrets are still there.
+- **409:** start a second analysis while one runs (or with `curl`, below).
+- **422:** choose any non-firmware file (e.g. this README) as the firmware image.
+- **F5** on the Results screen keeps the run: it comes from the database.
 
 The same without the UI:
 
 ```bash
 curl -F firmware=@samples/demo-firmware.bin -F sbom=@samples/demo-sbom.cdx.json http://127.0.0.1:8000/api/runs
-curl http://127.0.0.1:8000/api/runs
+curl http://127.0.0.1:8000/api/runs/1
 ```
 
-The interactive API description is at <http://127.0.0.1:8000/docs>.
+The interactive API description is at <http://127.0.0.1:8000/docs>; the contract between UI and
+backend is [`docs/api-contract.md`](docs/api-contract.md).
 
 ## Tests
 
 ```bash
 cd backend
-pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-The tests check that a rejected file creates no run, that an accepted file runs all three steps
-and is stored, that a tool that cannot be started is a failed step (never "0 findings"), and that
-a request for another host name or from another site is refused with `403`.
+The tests use recorded tool outputs (`tests/fixtures/`, values replaced by placeholders), so they
+pass on a machine without the tools. They check the detector adapters, locating a hit in the
+image, merging, CVE statuses, the outcome rules, `202` / `409` / `422` / `404`, that a missing
+tool is a failed step and not zero findings, that no secret value reaches the API or the
+database, that a run interrupted by a crash is closed as `failed: interrupted`, and that the API
+answer has the same keys as the UI's mock. Where the three tools are installed, one more test
+runs them end to end on the demo sample.
 
 ## Where things are
 
 | Path | SDD module |
 |---|---|
-| `frontend/src/App.jsx` | 4.1 Web UI – the Start analysis screen |
-| `backend/app/main.py` | 4.2 API Layer – `POST /api/runs`, `GET /api/runs` |
-| `backend/app/validation.py` | 4.3 Input Validation |
-| `backend/app/pipeline.py` | 4.4 Run Orchestrator, 4.5 Text Extractor, 4.6 Secret Detection |
-| `backend/app/store.py` | 4.10 Run Store – tables `run` and `step` of SDD Section 6 |
-| `backend/data/` | created on first start: `runs.db` and one work area per run (not in Git) |
-| `samples/` | a generator for a fake ESP32 image and a small CycloneDX SBOM |
+| `frontend/src/pages/`, `components/` | Module 1 Web UI: Start and Results screens, detail panels |
+| `frontend/src/api.js`, `hooks/useRunPolling.js`, `mocks/` | the UI side of the API contract |
+| `backend/app/main.py` | Module 2 API: `POST /api/runs`, `GET /api/runs`, `GET /api/runs/{id}` |
+| `backend/app/runner.py`, `pipeline.py`, `outcome.py` | Module 2: background run, one at a time, time limit, step order, outcome |
+| `backend/app/validation.py`, `extraction.py` | Module 3: input validation, text + source map |
+| `backend/app/detectors/` | Module 4: `Hit`, categories, fingerprint, locate; custom rules, Gitleaks, TruffleHog |
+| `backend/app/assembly.py` | Module 4: one finding per secret |
+| `backend/app/cve.py` | Module 5: SBOM → Grype → component statuses and CVEs |
+| `backend/app/store.py` | Run Store: SQLite tables of doc section 4.4; adds missing columns to an old `runs.db` |
+| `backend/app/tools.py` | finds the tools (`tools/bin`, then `PATH`) and runs them within the time limit |
+| `samples/` | generator of the fake ESP32 image, demo SBOM |
+| `tools/versions.lock`, `scripts/` | pinned tool versions, install and check scripts |
 
-## Not in the skeleton yet
+## Notes for the team (measured while building this)
 
-TruffleHog, CVE matching, the Results screen and Details panel, combined findings, reveal and
-export, pinned tool versions (`versions.lock`) and the run time limit. Each is designed in the SDD
-and will be added on top of this structure.
+- **TruffleHog drops private keys it cannot parse.** Random base64 between PEM headers is found
+  by Gitleaks and our rule, not by TruffleHog. The planted S2 must be a well-formed key (the
+  generator makes one in pure Python; for M1, `openssl genrsa` in `gen_secrets.py` will do).
+- **CPEs decide whether Grype finds a CVE.** NVD lists cJSON as `cpe:2.3:a:davegamble:cjson`
+  (not `cjson_project`) and Mbed TLS 3.x as `cpe:2.3:a:trustedfirmware:mbed_tls` (not `arm`).
+  With other vendor names CVE-2019-11834 and CVE-2023-43615 are not matched. The `sbom.yml`
+  files of M1 should use the names of the demo SBOM.
+- Both Gitleaks and TruffleHog count text lines from 1, like our source map.
 
 ## Screenshots
 
-Start analysis screen with two stored runs (taken on a machine without Gitleaks, so its step is
-shown as failed and the outcome is partial):
+Start analysis:
 
 ![Start analysis screen](docs/screenshots/01-start-analysis-screen.png)
 
-The two API endpoints:
+Results, all tools installed:
 
-![API endpoints](docs/screenshots/02-api-endpoints.png)
+![Results screen](docs/screenshots/03-results-screen.png)
+
+While the analysis runs:
+
+![Results while running](docs/screenshots/04-results-while-running.png)
+
+TruffleHog missing: a failed step, partial results, not zero:
+
+![Partial results](docs/screenshots/05-partial-results.png)

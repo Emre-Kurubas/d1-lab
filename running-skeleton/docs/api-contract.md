@@ -1,0 +1,100 @@
+# API contract: web UI ↔ backend
+
+The UI and the backend agree on these requests and this JSON. That lets both sides work in
+parallel: the UI runs on `frontend/src/mocks/*.json` (`VITE_USE_MOCK=1`), and
+`backend/tests/test_api.py::test_run_answer_matches_the_ui_contract` fails if the backend's
+answer and `mocks/run-finished.json` stop having the same keys. **Change both together.**
+
+The server listens on `127.0.0.1:8000` only. A request for another host name, or a request that
+changes something from a page of another site, gets `403`.
+
+## Requests
+
+| Request | Does | Answers |
+|---|---|---|
+| `GET /api/runs` | Stored runs, newest first | `200` short list (below), no findings |
+| `POST /api/runs` (multipart: `firmware`, `sbom`) | Validates the files, starts the run in the background | `202 {"run_id": 7}` · `422` a file was rejected · `409` another analysis is running |
+| `GET /api/runs/{id}` | Everything about one run | `200` run (below) · `404` |
+
+`422` and `409` create no run. Their body is `{"detail": "<message for the Analyst>"}`.
+
+Only one analysis runs at a time. The UI polls `GET /api/runs/{id}` every 2 s until
+`state` is `"finished"`.
+
+## `GET /api/runs/{id}`
+
+While the run is in progress the shape is the same: `state` is `"in_progress"`, `outcome` is
+`null`, steps are `pending` / `running`, and `secrets`, `components`, `cves` are empty.
+See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examples.
+
+```jsonc
+{
+  "id": 7,
+  "name": "lab-fw",
+  "firmware_name": "lab-fw.bin",
+  "state": "finished",                       // in_progress | finished
+  "outcome": "completed_with_partial_results", // completed | completed_with_partial_results | failed | timed_out | null
+  "outcome_reason": "did not succeed: trufflehog",
+  "started_at": "2026-12-06T10:02:11Z",
+  "finished_at": "2026-12-06T10:02:16Z",
+  "firmware_sha256": "…",
+  "sbom_sha256": "…",
+  "provenance": {
+    "tool_versions": {"gitleaks": "8.21.2", "trufflehog": null, "grype": "0.122.1"},  // null = not installed
+    "rule_set_version": "0.2",
+    "cve_snapshot": "schema v6.1.10, built 2026-12-06T06:20:04Z",
+    "step_settings": {"min_string_length": 6, "run_time_limit_s": 600}
+  },
+  "steps": [   // always these six, in this order
+    {"name": "extraction",     "status": "succeeded", "finding_count": 55, "error_reason": null},
+    {"name": "custom_scanner", "status": "succeeded", "finding_count": 2,  "error_reason": null},
+    {"name": "gitleaks",       "status": "succeeded", "finding_count": 2,  "error_reason": null},
+    {"name": "trufflehog",     "status": "failed",    "finding_count": null, "error_reason": "trufflehog is not installed"},
+    {"name": "assembly",       "status": "succeeded", "finding_count": 3,  "error_reason": null},
+    {"name": "cve_matching",   "status": "succeeded", "finding_count": 10, "error_reason": null}
+  ],
+  "secrets": [
+    {"id": 2, "category": "private_key", "value_status": "isolated", "location_status": "established",
+     "hits": [
+       {"detector": "custom_scanner", "rule_id": "CS-PEM-01",   "byte_start": 9488, "byte_end": 11162},
+       {"detector": "gitleaks",       "rule_id": "private-key", "byte_start": 9488, "byte_end": 11162}
+     ]}
+  ],
+  "components": [
+    {"id": 1, "name": "zlib", "version": "1.2.12", "check_status": "matched",       "reason": null},
+    {"id": 6, "name": "lwip", "version": null,     "check_status": "not_evaluated", "reason": "version missing"}
+  ],
+  "cves": [
+    {"id": 1, "component_id": 1, "component": "zlib", "version": "1.2.12",
+     "cve_id": "CVE-2022-37434", "matching_tool": "grype"}
+  ]
+}
+```
+
+### Meaning of the fields
+
+| Field | Values |
+|---|---|
+| `steps[].status` | `pending`, `running`, `succeeded`, `failed`, `timed_out`, `not_run` |
+| `steps[].finding_count` | Set **only** when the step succeeded (it can be `0`). A failed step has `null` and an `error_reason`: its results are missing, never zero. Extraction counts text lines, assembly findings, cve_matching CVEs, detectors hits. |
+| `secrets[].category` | `api_key`, `password`, `private_key`, `other` |
+| `secrets[].value_status` | `isolated` (the detector gave the value; merged by fingerprint) or `not_isolated` (never merged) |
+| `secrets[].location_status` | `established` or `not_established` (then the hits' bytes are `null`) |
+| `hits[].byte_start/byte_end` | Byte range `[start, end)` of the value in the firmware image |
+| `components[].check_status` | `matched`, `no_known_cve`, `not_evaluated` (with `reason`) |
+
+## What is never in an answer
+
+No secret value, no fingerprint and no raw tool output. They are not in the database either
+(the fingerprint is, but it is not sent). The UI draws the value as `••••••••`: always eight
+dots, so not even the length shows.
+
+## `GET /api/runs` item
+
+```jsonc
+{"id": 7, "name": "lab-fw", "firmware_name": "lab-fw.bin", "state": "finished",
+ "outcome": "completed", "outcome_reason": null,
+ "started_at": "…", "finished_at": "…",
+ "steps": [ /* as above */ ],
+ "secret_count": 3, "cve_count": 68}
+```
