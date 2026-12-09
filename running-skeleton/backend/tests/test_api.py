@@ -3,6 +3,7 @@ import json
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ from conftest import CERT, PASSWORD, PEM, TOKEN, firmware
 
 ROOT = Path(__file__).resolve().parents[2]
 MOCK = ROOT / "frontend" / "src" / "mocks" / "run-finished.json"
+EXPORT_MOCK = MOCK.with_name("run-export.json")
 SBOM = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
     {"bom-ref": "zlib", "name": "zlib", "version": "1.2.12", "cpe": "cpe:2.3:a:zlib:zlib:1.2.12:*:*:*:*:*:*:*"},
     {"bom-ref": "lwip", "name": "lwip", "purl": "pkg:generic/lwip"}]}).encode()
@@ -57,6 +59,43 @@ def test_rejected_input_creates_no_run():
 def test_unknown_run_is_404():
     with client() as c:
         assert c.get("/api/runs/999999").status_code == 404
+        assert c.get("/api/runs/999999/export").status_code == 404
+
+
+def test_only_finished_runs_can_be_exported():
+    with client() as c:
+        run_id = store.create_run("x", "x.bin", "a", "b", ["extraction"], {})
+        try:
+            res = c.get(f"/api/runs/{run_id}/export")
+            assert res.status_code == 409
+            assert res.json()["detail"] == "The analysis is still running."
+            assert "Content-Disposition" not in res.headers
+        finally:
+            store.finish_run(run_id, "failed", "interrupted")
+
+
+@pytest.mark.parametrize(("outcome", "reason"), [
+    ("completed", None),
+    ("completed_with_partial_results", "gitleaks is not installed"),
+    ("failed", "interrupted"),
+    ("timed_out", "run time limit reached"),
+])
+def test_export_preserves_finished_outcome(outcome, reason):
+    with client() as c:
+        run_id = store.create_run("x", "x.bin", "a", "b", ["extraction"], {})
+        store.finish_run(run_id, outcome, reason)
+
+        res = c.get(f"/api/runs/{run_id}/export")
+        assert res.status_code == 200
+        assert res.headers["Content-Type"] == "application/json"
+        assert res.headers["Content-Disposition"] == f'attachment; filename="run-{run_id:04d}.json"'
+        assert res.headers["Cache-Control"] == "no-store"
+        assert '\n  "schema_version": 1,' in res.text
+        export = res.json()
+        assert export["schema_version"] == 1
+        assert datetime.fromisoformat(export["exported_at"]).tzinfo == timezone.utc
+        assert export["run"] == c.get(f"/api/runs/{run_id}").json()
+        assert (export["run"]["outcome"], export["run"]["outcome_reason"]) == (outcome, reason)
 
 
 def test_post_answers_202_at_once_and_the_run_finishes_in_the_background(no_tools):
@@ -103,15 +142,42 @@ def test_no_secret_value_in_the_api_or_the_database(no_tools):
         run_id = post(c).json()["run_id"]
         run = wait_finished(c, run_id)
         api_text = json.dumps(run) + json.dumps(c.get("/api/runs").json())
+        export_response = c.get(f"/api/runs/{run_id}/export")
+        assert export_response.status_code == 200
+        export_text = export_response.text
     con = store.connect()
     try:
         db_text = "\n".join(con.iterdump())
+        fingerprints = [
+            row[0] for row in con.execute(
+                "SELECT fingerprint FROM secret_finding WHERE run_id = ? AND fingerprint IS NOT NULL", (run_id,)
+            )
+        ]
     finally:
         con.close()
     pem_body = PEM.splitlines()[1]
     for value in (PASSWORD, TOKEN, pem_body):
         assert value not in api_text and value not in db_text
     assert "fingerprint" not in api_text
+    assert fingerprints, "expected stored fingerprints for this run"
+    for value in (PASSWORD, TOKEN, pem_body, "TestPass", TOKEN[4:16], pem_body[:8], *fingerprints):
+        assert value not in export_text
+    assert "fingerprint" not in export_text
+
+
+def test_export_never_uses_raw_tool_stderr(monkeypatch):
+    monkeypatch.setattr(tools, "find", lambda name: name if name == "gitleaks" else None)
+    monkeypatch.setattr(tools, "version", lambda _name, _args: None)
+    monkeypatch.setattr(tools, "run", lambda args, _timeout: subprocess.CompletedProcess(args, 1, "", TOKEN))
+
+    with client() as c:
+        run_id = post(c).json()["run_id"]
+        wait_finished(c, run_id)
+        res = c.get(f"/api/runs/{run_id}/export")
+        assert res.status_code == 200
+        assert TOKEN not in res.text
+        gitleaks = next(step for step in res.json()["run"]["steps"] if step["name"] == "gitleaks")
+        assert gitleaks["error_reason"] == "gitleaks exited with code 1"
 
 
 def test_run_left_in_progress_by_a_crash_is_failed_interrupted_on_start():
@@ -154,10 +220,13 @@ def test_run_answer_matches_the_ui_contract(no_tools):
     mock = json.loads(MOCK.read_text(encoding="utf-8"))
     with client() as c:
         run = wait_finished(c, post(c).json()["run_id"])
-    # without tools there are no components or CVEs: compare those lists with a stored one
-    store.save_components(run["id"], [Component("zlib", "1.2.12", "zlib", "matched", None, ["CVE-2022-37434"])])
-    run = store.get_run(run["id"])
-    assert keys(run) == keys(mock)
+        # without tools there are no components or CVEs: compare those lists with a stored one
+        store.save_components(run["id"], [Component("zlib", "1.2.12", "zlib", "matched", None, ["CVE-2022-37434"])])
+        run = c.get(f"/api/runs/{run['id']}").json()
+        assert keys(run) == keys(mock)
+        metadata = json.loads(EXPORT_MOCK.read_text(encoding="utf-8"))
+        export = c.get(f"/api/runs/{run['id']}/export").json()
+        assert keys(export) == keys({**metadata, "run": mock})
 
 
 # --- end to end with the real tools (skipped where they are not installed) -------------------

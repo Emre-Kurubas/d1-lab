@@ -41,7 +41,7 @@
     {
       "name": "cve_matching",
       "status": "succeeded",
-      "finding_count": 10,
+      "finding_count": 9,
       "error_reason": null
     }
   ],
@@ -71,7 +71,8 @@
           "detector": "custom_scanner",
           "rule_id": "CS-PWD-01",
           "byte_start": 7238,
-          "byte_end": 7254
+          "byte_end": 7254,
+          "native_category": "CS-PWD-01"
         }
       ]
     },
@@ -85,13 +86,15 @@
           "detector": "custom_scanner",
           "rule_id": "CS-PEM-01",
           "byte_start": 9488,
-          "byte_end": 11162
+          "byte_end": 11162,
+          "native_category": "CS-PEM-01"
         },
         {
           "detector": "gitleaks",
           "rule_id": "private-key",
           "byte_start": 9488,
-          "byte_end": 11162
+          "byte_end": 11162,
+          "native_category": "private-key"
         }
       ]
     },
@@ -105,7 +108,8 @@
           "detector": "gitleaks",
           "rule_id": "github-pat",
           "byte_start": 14617,
-          "byte_end": 14657
+          "byte_end": 14657,
+          "native_category": "github-pat"
         }
       ]
     }
@@ -161,7 +165,8 @@
       "component": "zlib",
       "version": "1.2.12",
       "cve_id": "CVE-2022-37434",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     },
     {
       "id": 4,
@@ -169,7 +174,8 @@
       "component": "cJSON",
       "version": "1.7.10",
       "cve_id": "CVE-2019-11834",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     },
     {
       "id": 10,
@@ -177,7 +183,8 @@
       "component": "libexpat",
       "version": "2.4.3",
       "cve_id": "CVE-2022-23852",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     },
     {
       "id": 11,
@@ -185,7 +192,8 @@
       "component": "libexpat",
       "version": "2.4.3",
       "cve_id": "CVE-2022-25235",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     },
     {
       "id": 63,
@@ -193,15 +201,8 @@
       "component": "mbedtls",
       "version": "3.4.0",
       "cve_id": "CVE-2023-43615",
-      "matching_tool": "grype"
-    },
-    {
-      "id": 63,
-      "component_id": 4,
-      "component": "mbedtls",
-      "version": "3.4.0",
-      "cve_id": "CVE-2023-43615",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     },
     {
       "id": 61,
@@ -209,7 +210,8 @@
       "component": "mbedtls",
       "version": "3.4.0",
       "cve_id": "CVE-2023-45199",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     },
     {
       "id": 66,
@@ -217,7 +219,8 @@
       "component": "mbedtls",
       "version": "3.4.0",
       "cve_id": "CVE-2024-23170",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     },
     {
       "id": 62,
@@ -225,7 +228,8 @@
       "component": "mbedtls",
       "version": "3.4.0",
       "cve_id": "CVE-2024-23775",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     },
     {
       "id": 67,
@@ -233,7 +237,8 @@
       "component": "mbedtls",
       "version": "3.4.0",
       "cve_id": "CVE-2024-45157",
-      "matching_tool": "grype"
+      "matching_tool": "grype",
+      "location_status": "not_established"
     }
   ]
 }

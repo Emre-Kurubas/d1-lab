@@ -1,6 +1,7 @@
 // The UI's only door to the backend (docs/api-contract.md).
 // With VITE_USE_MOCK=1 every call answers from src/mocks/, so the UI runs without a backend.
 import runFinished from './mocks/run-finished.json'
+import exportMetadata from './mocks/run-export.json'
 import runRunning from './mocks/run-running.json'
 import runsList from './mocks/runs-list.json'
 
@@ -13,18 +14,23 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, options) {
+async function requestResponse(path, options) {
   let res
   try {
     res = await fetch(path, options)
   } catch {
     throw new ApiError(0, 'The server could not be reached.')
   }
-  const data = await res.json().catch(() => ({}))
   if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
     throw new ApiError(res.status, typeof data.detail === 'string' ? data.detail : `Request failed (HTTP ${res.status}).`)
   }
-  return data
+  return res
+}
+
+async function request(path, options) {
+  const res = await requestResponse(path, options)
+  return res.json().catch(() => ({}))
 }
 
 const copy = (x) => JSON.parse(JSON.stringify(x))
@@ -45,6 +51,17 @@ export function getRun(id) {
     return later({ ...run, id: Number(id) })
   }
   return request(`/api/runs/${id}`)
+}
+
+/** A JSON download for a finished run. */
+export async function exportRun(id) {
+  if (USE_MOCK) {
+    if ((mockPolls[id] ?? 0) <= 2) throw new ApiError(409, 'The analysis is still running.')
+    const data = await later({ ...exportMetadata, run: { ...runFinished, id: Number(id) } })
+    return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  }
+  const res = await requestResponse(`/api/runs/${id}/export`)
+  return res.blob()
 }
 
 /** Start an analysis: resolves to the new run id (HTTP 202), or throws ApiError 409 / 422. */

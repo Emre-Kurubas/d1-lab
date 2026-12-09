@@ -53,8 +53,9 @@ table.compact td { padding: 6px 10px 6px 0; }
 .badge.running { background: #eef2f8; color: #3b5b8c; }
 
 /* results header and steps */
-.run-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+.run-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
 .run-head h2 { margin-bottom: 2px; }
+.run-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .step { display: flex; gap: 8px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px;
   padding: 8px 10px; font-size: 13px; line-height: 1.35; min-width: 0; }

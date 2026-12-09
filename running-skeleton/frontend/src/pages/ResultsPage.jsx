@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { exportRun } from '../api.js'
 import CveTable from '../components/CveTable.jsx'
 import DetailsPanel from '../components/DetailsPanel.jsx'
 import OutcomeBadge from '../components/OutcomeBadge.jsx'
@@ -11,6 +12,8 @@ import { STEP_LABEL, fmtTime, runLabel } from '../labels.js'
 export default function ResultsPage({ runId, onBack }) {
   const { run, error } = useRunPolling(runId)
   const [selectedId, setSelectedId] = useState(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
 
   // show the first finding's details once the results are in
   useEffect(() => {
@@ -36,6 +39,24 @@ export default function ResultsPage({ runId, onBack }) {
   const notOk = run.steps.filter((s) => s.status !== 'succeeded')
   const index = run.secrets.findIndex((s) => s.id === selectedId)
 
+  async function downloadRun() {
+    setExportError('')
+    setExporting(true)
+    try {
+      const blob = await exportRun(runId)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `run-${String(runId).padStart(4, '0')}.json`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) {
+      setExportError(err.message)
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <main>
       {back}
@@ -45,8 +66,14 @@ export default function ResultsPage({ runId, onBack }) {
             <h2>{runLabel(run)}</h2>
             <span className="muted small">{run.firmware_name} · started {fmtTime(run.started_at)} UTC</span>
           </div>
-          <OutcomeBadge run={run} />
+          <div className="run-actions">
+            <OutcomeBadge run={run} />
+            <button className="primary" type="button" onClick={downloadRun} disabled={!finished || exporting}>
+              {exporting ? 'Preparing JSON…' : 'Export JSON'}
+            </button>
+          </div>
         </div>
+        {!finished && <p className="muted small">Export is available when the analysis has finished.</p>}
         <StepList steps={run.steps} />
         {finished && run.outcome !== 'completed' && (
           <p className="warning" role="status">
@@ -56,6 +83,7 @@ export default function ResultsPage({ runId, onBack }) {
           </p>
         )}
         {error && <p className="rejected">{error.message} Trying again…</p>}
+        {exportError && <p className="rejected" role="alert">{exportError}</p>}
       </section>
 
       <section className="card">

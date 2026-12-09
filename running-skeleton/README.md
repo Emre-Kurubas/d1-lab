@@ -17,7 +17,7 @@ whole target flow of the MVP (doc section 0.2) end to end, on a synthetic sample
 ```
 
 Not in it yet (later milestones of the plan): the real ESP-IDF test firmware and answer key (M1),
-the evaluator with precision / recall (M4), export, delete and reveal.
+the evaluator with precision / recall (M4), delete and reveal.
 
 ## What it does
 
@@ -43,6 +43,8 @@ the evaluator with precision / recall (M4), export, delete and reveal.
 4. The Results screen lists the secrets (category, the detectors that found it, the byte range
    in the image), the CVEs per SBOM component, the components that could not be checked and why,
    and the details of a finding and of the run (hashes, tool versions, rule set, CVE data).
+5. Once the run finishes, **Export JSON** downloads the stored result as a versioned file. You can
+   export any finished outcome. The file excludes secret values, fingerprints and raw tool reports.
 
 **No secret value is stored or shown.** The database holds categories, byte ranges and a keyed
 fingerprint (HMAC, key in `backend/data/fingerprint.key`); the API sends none of the values or
@@ -134,6 +136,7 @@ Things to show:
 - **409:** start a second analysis while one runs (or with `curl`, below).
 - **422:** choose any non-firmware file (e.g. this README) as the firmware image.
 - **F5** on the Results screen keeps the run: it comes from the database.
+- **Export JSON** on the Results screen saves `run-0001.json` for run #0001.
 
 The same without the UI:
 
@@ -166,7 +169,7 @@ runs them end to end on the demo sample.
 |---|---|
 | `frontend/src/pages/`, `components/` | Module 1 Web UI: Start and Results screens, detail panels |
 | `frontend/src/api.js`, `hooks/useRunPolling.js`, `mocks/` | the UI side of the API contract |
-| `backend/app/main.py` | Module 2 API: `POST /api/runs`, `GET /api/runs`, `GET /api/runs/{id}` |
+| `backend/app/main.py` | Module 2 API: start, list, open and export runs |
 | `backend/app/runner.py`, `pipeline.py`, `outcome.py` | Module 2: background run, one at a time, time limit, step order, outcome |
 | `backend/app/validation.py`, `extraction.py` | Module 3: input validation, text + source map |
 | `backend/app/detectors/` | Module 4: `Hit`, categories, fingerprint, locate; custom rules, Gitleaks, TruffleHog |

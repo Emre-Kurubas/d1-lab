@@ -42,12 +42,12 @@
       {
         "name": "cve_matching",
         "status": "succeeded",
-        "finding_count": 10,
+        "finding_count": 9,
         "error_reason": null
       }
     ],
     "secret_count": 3,
-    "cve_count": 10
+    "cve_count": 9
   },
   {
     "id": 6,
