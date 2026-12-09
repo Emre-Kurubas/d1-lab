@@ -236,7 +236,8 @@ def get_run(run_id: int) -> dict | None:
                 "SELECT id, name, version, check_status, reason FROM sbom_component WHERE run_id = ? ORDER BY id",
                 (run_id,))],
             "cves": [dict(r) for r in con.execute(
-                "SELECT f.id, f.component_id, c.name AS component, c.version, f.cve_id, f.matching_tool "
+                "SELECT f.id, f.component_id, c.name AS component, c.version, f.cve_id, f.matching_tool, "
+                "f.location_status "
                 "FROM cve_finding f JOIN sbom_component c ON c.id = f.component_id "
                 "WHERE f.run_id = ? ORDER BY c.id, f.cve_id", (run_id,))],
         })
@@ -248,7 +249,7 @@ def _secrets(run_id: int, con) -> list[dict]:
     for f in con.execute("SELECT id, category, value_status, location_status FROM secret_finding "
                          "WHERE run_id = ? ORDER BY id", (run_id,)).fetchall():
         hits = con.execute(
-            "SELECT s.name AS detector, h.rule_id, h.byte_start, h.byte_end FROM detector_hit h "
+            "SELECT s.name AS detector, h.rule_id, h.native_category, h.byte_start, h.byte_end FROM detector_hit h "
             "JOIN step s ON s.id = h.step_id WHERE h.finding_id = ? ORDER BY h.step_id, h.id", (f["id"],)).fetchall()
         out.append({**dict(f), "hits": [dict(h) for h in hits]})
     return out

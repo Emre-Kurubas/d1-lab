@@ -1,11 +1,12 @@
 """API Layer (SDD 4.2 / 5.2): the REST endpoints of docs/api-contract.md, and the built web UI on the same port."""
 import hashlib
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import runner, store
@@ -53,6 +54,23 @@ def get_run(run_id: int) -> dict:
     if run is None:
         raise HTTPException(status_code=404, detail="No such run.")
     return run
+
+
+@app.get("/api/runs/{run_id}/export")
+def export_run(run_id: int) -> Response:
+    """Download the public result of a finished run as a versioned JSON file."""
+    run = get_run(run_id)
+    if run["state"] != "finished":
+        raise HTTPException(status_code=409, detail="The analysis is still running.")
+    export = {"schema_version": 1, "exported_at": store.now(), "run": run}
+    return Response(
+        json.dumps(export, indent=2, ensure_ascii=False) + "\n",
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="run-{run_id:04d}.json"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.post("/api/runs", status_code=202)

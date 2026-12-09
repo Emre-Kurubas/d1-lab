@@ -15,6 +15,7 @@ changes something from a page of another site, gets `403`.
 | `GET /api/runs` | Stored runs, newest first | `200` short list (below), no findings |
 | `POST /api/runs` (multipart: `firmware`, `sbom`) | Validates the files, starts the run in the background | `202 {"run_id": 7}` · `422` a file was rejected · `409` another analysis is running |
 | `GET /api/runs/{id}` | Everything about one run | `200` run (below) · `404` |
+| `GET /api/runs/{id}/export` | Download a stored, finished run as JSON | `200` file · `404` no such run · `409` still running |
 
 `422` and `409` create no run. Their body is `{"detail": "<message for the Analyst>"}`.
 
@@ -56,8 +57,10 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
   "secrets": [
     {"id": 2, "category": "private_key", "value_status": "isolated", "location_status": "established",
      "hits": [
-       {"detector": "custom_scanner", "rule_id": "CS-PEM-01",   "byte_start": 9488, "byte_end": 11162},
-       {"detector": "gitleaks",       "rule_id": "private-key", "byte_start": 9488, "byte_end": 11162}
+       {"detector": "custom_scanner", "rule_id": "CS-PEM-01", "native_category": "CS-PEM-01",
+        "byte_start": 9488, "byte_end": 11162},
+       {"detector": "gitleaks", "rule_id": "private-key", "native_category": "private-key",
+        "byte_start": 9488, "byte_end": 11162}
      ]}
   ],
   "components": [
@@ -66,7 +69,7 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
   ],
   "cves": [
     {"id": 1, "component_id": 1, "component": "zlib", "version": "1.2.12",
-     "cve_id": "CVE-2022-37434", "matching_tool": "grype"}
+     "cve_id": "CVE-2022-37434", "matching_tool": "grype", "location_status": "not_established"}
   ]
 }
 ```
@@ -86,8 +89,16 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
 ## What is never in an answer
 
 No secret value, no fingerprint and no raw tool output. They are not in the database either
-(the fingerprint is, but it is not sent). The UI draws the value as `••••••••`: always eight
-dots, so not even the length shows.
+(the fingerprint is, but it is not sent). The UI draws the value with a fixed-width mask, `••••••••`.
+
+## JSON export
+
+The document contains `schema_version` (currently `1`), `exported_at` (an ISO 8601 UTC timestamp),
+and `run` (the public result returned by `GET /api/runs/{id}`). All finished outcomes can be
+exported, including failed, interrupted and timed out analyses. The server sends
+`Content-Disposition: attachment; filename="run-0007.json"` and `Cache-Control: no-store`.
+The export contains no secret values, value fragments, secret fingerprints or raw tool output.
+CVE findings describe component and version matches against the recorded data snapshot.
 
 ## `GET /api/runs` item
 
