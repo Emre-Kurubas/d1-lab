@@ -1,5 +1,7 @@
 # D1 lab
 
+For the SENG 491 Group 03 **Running Skeleton (Part B)**, use the [installation and run instructions](running-skeleton/README.md) and the [one-page submission with screenshots](running-skeleton/docs/submission/SENG491_Group03_Skeleton.pdf).
+
 Scaffold for the D1 physical-observation-first IoT lab (see `../D1_0_D1_3_Ayrintili_Rapor.pdf`, §4 and §D1-1).
 Five services on one machine. Each allowed connection gets its own Docker network, so the report's trust boundaries are **enforced and tested**, not just described.
 

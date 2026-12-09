@@ -64,7 +64,7 @@ tool does not stop the app: its step is `failed: <tool> is not installed` and th
 ## Install
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Emre-Kurubas/d1-lab.git
 cd d1-lab/running-skeleton
 
 # 1. analysis tools into tools/bin (no root, no PATH change), plus Grype's CVE database (~100 MB, once)
@@ -189,6 +189,12 @@ runs them end to end on the demo sample.
 - Both Gitleaks and TruffleHog count text lines from 1, like our source map.
 
 ## Screenshots
+
+The [Group 03 Part B submission](docs/submission/SENG491_Group03_Skeleton.pdf) shows the earlier
+running skeleton with [the sample files selected](docs/submission/start.png) and [the stored run
+after a page reload](docs/submission/results.png). That run recorded 31 extracted lines and one
+finding each from Gitleaks 8.30.1 and the custom scanner. The screenshots below show the current
+MVP flow.
 
 Start analysis:
 
