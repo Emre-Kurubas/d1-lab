@@ -151,6 +151,8 @@ backend is [`docs/api-contract.md`](docs/api-contract.md).
 
 ## Tests
 
+The stored outcomes of older runs are kept. The current outcome rules apply to new analyses.
+
 ```bash
 cd backend
 python -m pytest -q

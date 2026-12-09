@@ -36,9 +36,9 @@ class _Run:
     def remaining(self) -> float:
         return self.deadline - time.monotonic()
 
-    def step(self, name: str, work) -> bool:
+    def step(self, name: str, work, *, preserve_results: bool = False) -> bool:
         """Run one step; record succeeded / failed / timed_out. `work` returns (count, tool_version)."""
-        if self.timed_out or self.remaining() <= 0:
+        if not preserve_results and (self.timed_out or self.remaining() <= 0):
             self.timed_out = True
             store.set_step(self.run_id, name, "timed_out", error_reason="run time limit reached")
             return False
@@ -97,12 +97,16 @@ def run_analysis(run_id: int, work: Path, deadline: float) -> None:
             succeeded.append(name)
 
     # 5 assembly
+    unlocated = 0
     if succeeded:
         def do_assembly():
+            nonlocal unlocated
             findings = assembly.assemble([h for h in hits if h.detector in succeeded])
             store.save_findings(run_id, findings)
+            unlocated = sum(f.location_status == "not_established" for f in findings)
             return len(findings), None
-        run.step("assembly", do_assembly)
+        # Save results from successful detectors even if a later detector timed out.
+        run.step("assembly", do_assembly, preserve_results=True)
     else:
         store.set_step(run_id, "assembly", "timed_out" if run.timed_out else "not_run",
                        error_reason="run time limit reached" if run.timed_out else "no detector step succeeded")
@@ -117,7 +121,7 @@ def run_analysis(run_id: int, work: Path, deadline: float) -> None:
 
     run.step("cve_matching", do_cve)
 
-    outcome, reason = decide_outcome(store.get_steps(run_id))
+    outcome, reason = decide_outcome(store.get_steps(run_id), unlocated)
     store.finish_run(run_id, outcome, reason)
 
 

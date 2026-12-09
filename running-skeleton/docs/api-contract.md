@@ -36,7 +36,7 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
   "firmware_name": "lab-fw.bin",
   "state": "finished",                       // in_progress | finished
   "outcome": "completed_with_partial_results", // completed | completed_with_partial_results | failed | timed_out | null
-  "outcome_reason": "did not succeed: trufflehog",
+  "outcome_reason": "steps did not succeed: trufflehog",
   "started_at": "2026-12-06T10:02:11Z",
   "finished_at": "2026-12-06T10:02:16Z",
   "firmware_sha256": "…",
@@ -86,6 +86,7 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
 | `secrets[].location_status` | `established` or `not_established` (then the hits' bytes are `null`) |
 | `hits[].byte_start/byte_end` | Byte range `[start, end)` of the value in the firmware image |
 | `components[].check_status` | `matched`, `no_known_cve`, `not_evaluated` (with `reason`) |
+| `cves[].location_status` | Physical location of the component in the firmware image. Stage 1 leaves it `not_established`. The match still refers to the SBOM component via `component_id`. This image location does not affect the run outcome. |
 
 ## What is never in an answer
 
@@ -99,6 +100,9 @@ and `run` (the public result returned by `GET /api/runs/{id}`). All finished out
 exported, including failed, interrupted and timed out analyses. The server sends
 `Content-Disposition: attachment; filename="run-0007.json"` and `Cache-Control: no-store`.
 The export contains no secret values, value fragments, secret fingerprints or raw tool output.
+Use `run.steps` to interpret empty lists. An empty `secrets` list means zero findings only if at
+least one detector step and `assembly` succeeded. An empty `cves` list means zero matches only
+if `cve_matching` succeeded.
 CVE findings describe component and version matches against the recorded data snapshot.
 
 ## Delete a run

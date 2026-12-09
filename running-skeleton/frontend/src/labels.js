@@ -27,6 +27,16 @@ export const fmtTime = (iso) => (iso ? iso.replace('T', ' ').replace('Z', '') : 
 export const fmtInt = (n) => n.toLocaleString('en-US')
 export const runLabel = (run) => `${run.name} #${String(run.id).padStart(4, '0')}`
 
+export function resultAvailability(steps) {
+  const succeeded = new Set(steps.filter((step) => step.status === 'succeeded').map((step) => step.name))
+  const checkedSecrets = ['custom_scanner', 'gitleaks', 'trufflehog'].some((name) => succeeded.has(name))
+  return {
+    checkedSecrets,
+    savedSecrets: checkedSecrets && succeeded.has('assembly'),
+    checkedCves: succeeded.has('cve_matching'),
+  }
+}
+
 export function stepDetail(step) {
   const n = step.finding_count
   switch (step.status) {

@@ -7,7 +7,7 @@ import RunDetailsPanel from '../components/RunDetailsPanel.jsx'
 import SecretsTable from '../components/SecretsTable.jsx'
 import StepList from '../components/StepList.jsx'
 import { useRunPolling } from '../hooks/useRunPolling.js'
-import { STEP_LABEL, fmtTime, runLabel } from '../labels.js'
+import { STEP_LABEL, fmtTime, resultAvailability, runLabel } from '../labels.js'
 
 export default function ResultsPage({ runId, onBack }) {
   const { run, error } = useRunPolling(runId)
@@ -37,7 +37,9 @@ export default function ResultsPage({ runId, onBack }) {
   }
 
   const finished = run.state === 'finished'
-  const notOk = run.steps.filter((s) => s.status !== 'succeeded')
+  const { checkedSecrets, savedSecrets, checkedCves } = resultAvailability(run.steps)
+  const notOk = run.steps.filter((step) => step.status !== 'succeeded')
+  const unlocated = run.secrets.filter((finding) => finding.location_status === 'not_established').length
   const index = run.secrets.findIndex((s) => s.id === selectedId)
 
   async function downloadRun() {
@@ -109,9 +111,13 @@ export default function ResultsPage({ runId, onBack }) {
         <StepList steps={run.steps} />
         {finished && run.outcome !== 'completed' && (
           <p className="warning" role="status">
-            {notOk.length > 0
-              ? <>These steps did not succeed: <b>{notOk.map((s) => STEP_LABEL[s.name] ?? s.name).join(', ')}</b>. Their results are missing, not zero.</>
-              : run.outcome_reason}
+            {notOk.length > 0 && (
+              <>These steps did not succeed: <b>{notOk.map((step) => STEP_LABEL[step.name] ?? step.name).join(', ')}</b>. Their results are missing, not zero.</>
+            )}
+            {unlocated > 0 && (
+              <> {unlocated} secret {unlocated === 1 ? 'finding has' : 'findings have'} no established location.</>
+            )}
+            {notOk.length === 0 && unlocated === 0 && (run.outcome_reason ?? 'Some results are unavailable.')}
           </p>
         )}
         {error && <p className="rejected">{error.message} Trying again…</p>}
@@ -119,13 +125,17 @@ export default function ResultsPage({ runId, onBack }) {
       </section>
 
       <section className="card">
-        <h2>Hardcoded secrets {finished && <span className="count">{run.secrets.length}</span>}</h2>
-        <SecretsTable secrets={run.secrets} selectedId={selectedId} onSelect={setSelectedId} finished={finished} />
+        <h2>Hardcoded secrets {finished && savedSecrets && <span className="count">{run.secrets.length}</span>}</h2>
+        {finished && !savedSecrets
+          ? <p className="muted">{checkedSecrets ? 'Secret results are unavailable.' : 'Secrets were not checked.'}</p>
+          : <SecretsTable secrets={run.secrets} selectedId={selectedId} onSelect={setSelectedId} finished={finished} />}
       </section>
 
       <section className="card">
-        <h2>Known vulnerabilities (CVE) {finished && <span className="count">{run.cves.length}</span>}</h2>
-        <CveTable components={run.components} cves={run.cves} finished={finished} />
+        <h2>Known vulnerabilities (CVE) {finished && checkedCves && <span className="count">{run.cves.length}</span>}</h2>
+        {finished && !checkedCves
+          ? <p className="muted">CVE matching was not completed.</p>
+          : <CveTable components={run.components} cves={run.cves} finished={finished} />}
       </section>
 
       <div className="two-col">
