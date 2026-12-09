@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listRuns, startRun } from '../api.js'
 import OutcomeBadge from '../components/OutcomeBadge.jsx'
-import { fmtTime, runLabel } from '../labels.js'
+import { fmtTime, resultAvailability, runLabel } from '../labels.js'
 
 export default function StartPage({ onOpen }) {
   const [runs, setRuns] = useState(null)
@@ -73,16 +73,21 @@ export default function StartPage({ onOpen }) {
               <tr><th>Run</th><th>Started (UTC)</th><th>Outcome</th><th>Secrets</th><th>CVEs</th><th /></tr>
             </thead>
             <tbody>
-              {runs.map((run) => (
-                <tr key={run.id}>
-                  <td><b>{runLabel(run)}</b><div className="muted small">{run.firmware_name}</div></td>
-                  <td>{fmtTime(run.started_at)}</td>
-                  <td><OutcomeBadge run={run} /></td>
-                  <td>{run.state === 'finished' ? run.secret_count : '…'}</td>
-                  <td>{run.state === 'finished' ? run.cve_count : '…'}</td>
-                  <td><button className="link" onClick={() => onOpen(run.id)}>Open</button></td>
-                </tr>
-              ))}
+              {runs.map((run) => {
+                const { checkedSecrets, savedSecrets, checkedCves } = resultAvailability(run.steps)
+                const finished = run.state === 'finished'
+                const secretCount = savedSecrets ? run.secret_count : checkedSecrets ? 'Unavailable' : 'Not checked'
+                return (
+                  <tr key={run.id}>
+                    <td><b>{runLabel(run)}</b><div className="muted small">{run.firmware_name}</div></td>
+                    <td>{fmtTime(run.started_at)}</td>
+                    <td><OutcomeBadge run={run} /></td>
+                    <td>{finished ? secretCount : '…'}</td>
+                    <td>{finished ? (checkedCves ? run.cve_count : 'Not checked') : '…'}</td>
+                    <td><button className="link" onClick={() => onOpen(run.id)}>Open</button></td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}

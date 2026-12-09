@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import runner, store, tools
+from app import cve, extraction, pipeline, runner, store, tools
 from app.cve import Component
+from app.detectors.common import make_hit
 from app.main import app
 from conftest import CERT, PASSWORD, PEM, TOKEN, firmware
 
@@ -234,9 +235,65 @@ def test_missing_tools_are_failed_steps_never_zero_findings(no_tools):
     assert steps["custom_scanner"] == {**steps["custom_scanner"], "status": "succeeded", "finding_count": 2}
     assert steps["assembly"] == {**steps["assembly"], "status": "succeeded", "finding_count": 2}
     assert run["outcome"] == "completed_with_partial_results"
-    assert run["outcome_reason"] == "did not succeed: gitleaks, trufflehog, cve_matching"
+    assert run["outcome_reason"] == "steps did not succeed: gitleaks, trufflehog, cve_matching"
     assert sorted(s["category"] for s in run["secrets"]) == ["password", "private_key"]
     assert run["components"] == [] and run["cves"] == []
+
+
+def test_cve_results_are_kept_when_no_secret_detector_runs(no_tools, monkeypatch):
+    def fail_extraction(*_args):
+        raise tools.StepFailed("text extraction failed")
+
+    monkeypatch.setattr(extraction, "extract_text", fail_extraction)
+    monkeypatch.setattr(cve, "match", lambda *_: (
+        [Component("sample", "1.0", "sample", "matched", None, ["CVE-2022-37434"])], "synthetic snapshot"
+    ))
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+    steps = {step["name"]: step for step in run["steps"]}
+    assert run["outcome"] == "completed_with_partial_results"
+    assert run["secrets"] == []
+    assert run["cves"][0]["cve_id"] == "CVE-2022-37434"
+    assert steps["assembly"]["status"] == "not_run"
+    assert steps["assembly"]["finding_count"] is None
+    assert steps["cve_matching"]["status"] == "succeeded"
+
+
+def test_timeout_still_saves_findings_from_completed_detectors(no_tools, monkeypatch):
+    def time_out(*_args):
+        raise tools.StepTimedOut()
+
+    def cve_after_timeout(*_args):
+        pytest.fail("CVE matching must not start after timeout")
+
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "gitleaks", time_out)
+    monkeypatch.setattr(cve, "match", cve_after_timeout)
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+        exported = c.get(f"/api/runs/{run['id']}/export").json()["run"]
+    steps = {step["name"]: step for step in run["steps"]}
+    assert run["outcome"] == "timed_out"
+    assert run["outcome_reason"] == "time limit reached during: gitleaks"
+    assert sorted(finding["category"] for finding in run["secrets"]) == ["password", "private_key"]
+    assert exported["secrets"] == run["secrets"]
+    assert steps["assembly"]["status"] == "succeeded"
+    assert steps["cve_matching"]["status"] == "timed_out"
+
+
+def test_unlocated_finding_is_kept_and_run_is_partial(no_tools, monkeypatch):
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "gitleaks", lambda *_: [])
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "trufflehog", lambda *_: [
+        make_hit("trufflehog", "test-rule", None, 1)
+    ])
+    monkeypatch.setattr(cve, "match", lambda *_: ([], "synthetic snapshot"))
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+    assert all(step["status"] == "succeeded" for step in run["steps"])
+    assert run["outcome"] == "completed_with_partial_results"
+    assert run["outcome_reason"] == "secret findings without an established location: 1"
+    unlocated = [finding for finding in run["secrets"] if finding["location_status"] == "not_established"]
+    assert len(unlocated) == 1
+    assert unlocated[0]["hits"][0]["byte_start"] is None
 
 
 def test_second_run_while_one_is_running_is_409_and_creates_nothing():
