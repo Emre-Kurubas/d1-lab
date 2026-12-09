@@ -6,6 +6,7 @@ it is never sent to the UI.
 """
 import json
 import os
+import shutil
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -30,6 +31,10 @@ CREATE TABLE IF NOT EXISTS run (
     cve_snapshot     TEXT,
     tool_versions    TEXT,              -- JSON: {"gitleaks": "8.21.2", ...}
     step_settings    TEXT               -- JSON: {"min_string_length": 6, "run_time_limit_s": 600}
+);
+CREATE TABLE IF NOT EXISTS deleted_run (
+    id         INTEGER PRIMARY KEY,
+    deleted_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS step (
     id            INTEGER PRIMARY KEY,
@@ -125,12 +130,48 @@ def work_area(run_id: int) -> Path:
     return path
 
 
+class RunNotFound(Exception):
+    pass
+
+
+class RunInProgress(Exception):
+    pass
+
+
+class RunFolderRedirected(Exception):
+    pass
+
+
+def delete_run(run_id: int) -> None:
+    """Remove retained files before deleting the finished run and its related rows."""
+    with db() as con:
+        # Serialize deletes and keep new run IDs stable while files are being removed.
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT state FROM run WHERE id = ?", (run_id,)).fetchone()
+        if row is None:
+            raise RunNotFound()
+        if row["state"] != "finished":
+            raise RunInProgress()
+
+        runs_dir = DATA_DIR.resolve() / "runs"
+        work = runs_dir / str(run_id)
+        # Reject redirected work areas, even if they point at a different run under runs/.
+        if runs_dir.resolve() != runs_dir or work.resolve() != work:
+            raise RunFolderRedirected()
+        if work.exists():
+            shutil.rmtree(work)
+
+        con.execute("INSERT INTO deleted_run (id, deleted_at) VALUES (?, ?)", (run_id, now()))
+        con.execute("DELETE FROM run WHERE id = ?", (run_id,))
+
+
 def create_run(name: str, firmware_name: str, firmware_sha256: str, sbom_sha256: str, steps: list[str],
                step_settings: dict) -> int:
     with db() as con:
         cur = con.execute(
-            "INSERT INTO run (name, state, firmware_name, firmware_sha256, sbom_sha256, started_at, step_settings) "
-            "VALUES (?, 'in_progress', ?, ?, ?, ?, ?)",
+            "INSERT INTO run (id, name, state, firmware_name, firmware_sha256, sbom_sha256, started_at, step_settings) "
+            "VALUES (MAX(COALESCE((SELECT MAX(id) FROM run), 0), "
+            "COALESCE((SELECT MAX(id) FROM deleted_run), 0)) + 1, ?, 'in_progress', ?, ?, ?, ?, ?)",
             (name, firmware_name, firmware_sha256, sbom_sha256, now(), json.dumps(step_settings)))
         run_id = cur.lastrowid
         con.executemany("INSERT INTO step (run_id, name, status) VALUES (?, ?, 'pending')",

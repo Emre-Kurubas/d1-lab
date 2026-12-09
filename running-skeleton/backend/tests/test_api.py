@@ -74,6 +74,121 @@ def test_only_finished_runs_can_be_exported():
             store.finish_run(run_id, "failed", "interrupted")
 
 
+def test_only_finished_runs_can_be_deleted():
+    with client() as c:
+        assert c.delete("/api/runs/999999").status_code == 404
+        run_id = store.create_run("running", "x.bin", "a", "b", ["extraction"], {})
+        try:
+            assert c.delete(f"/api/runs/{run_id}").status_code == 409
+            assert c.get(f"/api/runs/{run_id}").json()["state"] == "in_progress"
+        finally:
+            store.finish_run(run_id, "failed", "interrupted")
+
+
+def test_delete_removes_selected_results_and_never_reuses_its_id(no_tools):
+    with client() as c:
+        other = store.create_run("other", "other.bin", "c", "d", ["extraction"], {})
+        other_file = store.work_area(other) / "other.bin"
+        other_file.write_bytes(b"keep")
+        run_id = post(c).json()["run_id"]
+        wait_finished(c, run_id)
+        store.save_components(run_id, [Component("sample", "1.0", "sample", "matched", None, ["CVE-2022-37434"])])
+        run = c.get(f"/api/runs/{run_id}").json()
+        hit_parent = run["secrets"][0]["id"]
+        assert run["cves"] and run["secrets"][0]["hits"]
+        work = store.DATA_DIR / "runs" / str(run_id)
+        assert (work / "firmware.bin").exists()
+
+        res = c.delete(f"/api/runs/{run_id}")
+        assert res.status_code == 204 and not res.content
+        assert c.get(f"/api/runs/{run_id}").status_code == 404
+        assert c.get(f"/api/runs/{run_id}/export").status_code == 404
+        assert not work.exists()
+        assert c.get(f"/api/runs/{other}").json()["state"] == "in_progress"
+        assert other_file.read_bytes() == b"keep"
+        with store.db() as con:
+            for table in ("step", "secret_finding", "sbom_component", "cve_finding"):
+                assert con.execute(f"SELECT 1 FROM {table} WHERE run_id = ?", (run_id,)).fetchone() is None
+            assert con.execute("SELECT 1 FROM detector_hit WHERE finding_id = ?", (hit_parent,)).fetchone() is None
+            assert con.execute("SELECT 1 FROM deleted_run WHERE id = ?", (run_id,)).fetchone() is not None
+        following = store.create_run("following", "next.bin", "a", "b", ["extraction"], {})
+        assert following > run_id
+        store.finish_run(other, "failed", "interrupted")
+        store.finish_run(following, "failed", "interrupted")
+
+
+def test_file_error_keeps_record_and_deletion_can_be_retried(monkeypatch):
+    with client() as c:
+        run_id = store.create_run("target", "x.bin", "a", "b", ["extraction"], {})
+        work = store.work_area(run_id)
+        first = work / "firmware.bin"
+        first.write_bytes(b"test")
+        second = work / "results.txt"
+        second.write_text("synthetic", encoding="utf-8")
+        store.finish_run(run_id, "completed")
+
+        def partially_remove(path):
+            assert path == work
+            first.unlink()
+            raise PermissionError("busy file")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store.shutil, "rmtree", partially_remove)
+            res = c.delete(f"/api/runs/{run_id}")
+            assert res.status_code == 500
+            assert "The run was kept" in res.json()["detail"]
+        assert run_id in [run["id"] for run in c.get("/api/runs").json()]
+        assert not first.exists() and second.exists()
+        assert c.delete(f"/api/runs/{run_id}").status_code == 204
+        assert not work.exists()
+
+
+def test_delete_refuses_a_work_folder_pointing_to_another_run():
+    with client() as c:
+        other = store.create_run("other", "other.bin", "c", "d", ["extraction"], {})
+        other_work = store.work_area(other)
+        other_file = other_work / "firmware.bin"
+        other_file.write_bytes(b"keep")
+        store.finish_run(other, "completed")
+        target = store.create_run("target", "x.bin", "a", "b", ["extraction"], {})
+        store.finish_run(target, "completed")
+        target_work = other_work.with_name(str(target))
+        try:
+            if sys.platform == "win32":
+                from _winapi import CreateJunction
+
+                CreateJunction(str(other_work), str(target_work))
+            else:
+                target_work.symlink_to(other_work, target_is_directory=True)
+        except (ImportError, OSError) as exc:
+            pytest.skip(f"directory links are unavailable: {exc.__class__.__name__}")
+
+        try:
+            res = c.delete(f"/api/runs/{target}")
+            assert res.status_code == 500
+            assert res.json()["detail"] == "The run's folder points to another location. Nothing was deleted."
+            assert c.get(f"/api/runs/{target}").status_code == 200
+            assert c.get(f"/api/runs/{other}").status_code == 200
+            assert other_file.read_bytes() == b"keep"
+        finally:
+            if sys.platform == "win32":
+                try:
+                    target_work.rmdir()
+                except FileNotFoundError:
+                    pass
+            else:
+                target_work.unlink(missing_ok=True)
+
+
+def test_cross_origin_delete_is_refused():
+    with client() as c:
+        run_id = store.create_run("target", "x.bin", "a", "b", ["extraction"], {})
+        store.finish_run(run_id, "completed")
+        res = c.delete(f"/api/runs/{run_id}", headers={"Origin": "http://other.example"})
+        assert res.status_code == 403
+        assert c.get(f"/api/runs/{run_id}").status_code == 200
+
+
 @pytest.mark.parametrize(("outcome", "reason"), [
     ("completed", None),
     ("completed_with_partial_results", "gitleaks is not installed"),

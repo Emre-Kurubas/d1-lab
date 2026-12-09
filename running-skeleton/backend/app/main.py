@@ -1,6 +1,7 @@
 """API Layer (SDD 4.2 / 5.2): the REST endpoints of docs/api-contract.md, and the built web UI on the same port."""
 import hashlib
 import json
+import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -71,6 +72,30 @@ def export_run(run_id: int) -> Response:
             "Cache-Control": "no-store",
         },
     )
+
+
+@app.delete("/api/runs/{run_id}", status_code=204)
+def remove_run(run_id: int) -> Response:
+    """Delete a finished analysis and its retained files."""
+    try:
+        store.delete_run(run_id)
+    except store.RunNotFound:
+        raise HTTPException(status_code=404, detail="No such run.") from None
+    except store.RunInProgress:
+        raise HTTPException(status_code=409, detail="The analysis is still running.") from None
+    except store.RunFolderRedirected:
+        raise HTTPException(
+            status_code=500, detail="The run's folder points to another location. Nothing was deleted."
+        ) from None
+    except OSError:
+        raise HTTPException(
+            status_code=500, detail="Stored files could not be removed. The run was kept. Try again."
+        ) from None
+    except sqlite3.Error:
+        raise HTTPException(
+            status_code=500, detail="The run could not be removed from history. Try again."
+        ) from None
+    return Response(status_code=204)
 
 
 @app.post("/api/runs", status_code=202)

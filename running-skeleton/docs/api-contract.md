@@ -16,6 +16,7 @@ changes something from a page of another site, gets `403`.
 | `POST /api/runs` (multipart: `firmware`, `sbom`) | Validates the files, starts the run in the background | `202 {"run_id": 7}` · `422` a file was rejected · `409` another analysis is running |
 | `GET /api/runs/{id}` | Everything about one run | `200` run (below) · `404` |
 | `GET /api/runs/{id}/export` | Download a stored, finished run as JSON | `200` file · `404` no such run · `409` still running |
+| `DELETE /api/runs/{id}` | Remove a finished run, its findings and its retained work files | `204` deleted · `404` no such run · `409` still running · `500` file cleanup failed |
 
 `422` and `409` create no run. Their body is `{"detail": "<message for the Analyst>"}`.
 
@@ -99,6 +100,15 @@ exported, including failed, interrupted and timed out analyses. The server sends
 `Content-Disposition: attachment; filename="run-0007.json"` and `Cache-Control: no-store`.
 The export contains no secret values, value fragments, secret fingerprints or raw tool output.
 CVE findings describe component and version matches against the recorded data snapshot.
+
+## Delete a run
+
+The UI asks for confirmation before deleting a finished run. The backend removes the run's
+work files first. If cleanup fails, the run stays in history so deletion can be retried. Once
+the files are gone, SQLite removes the run and its related records. Run IDs are never reused.
+If the work folder points at another location, the server rejects the request before deleting anything.
+Previously downloaded files are independent copies. In mock mode the deleted sample disappears
+for the current page session.
 
 ## `GET /api/runs` item
 
