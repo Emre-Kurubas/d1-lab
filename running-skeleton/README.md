@@ -17,7 +17,7 @@ whole target flow of the MVP (doc section 0.2) end to end, on a synthetic sample
 ```
 
 Not in it yet (later milestones of the plan): the real ESP-IDF test firmware and answer key (M1),
-the evaluator with precision / recall (M4), delete and reveal.
+the evaluator with precision / recall (M4) and reveal.
 
 ## What it does
 
@@ -137,6 +137,7 @@ Things to show:
 - **422:** choose any non-firmware file (e.g. this README) as the firmware image.
 - **F5** on the Results screen keeps the run: it comes from the database.
 - **Export JSON** on the Results screen saves `run-0001.json` for run #0001.
+- **Delete run** asks for confirmation and removes the finished run and its local work files.
 
 The same without the UI:
 
@@ -169,7 +170,7 @@ runs them end to end on the demo sample.
 |---|---|
 | `frontend/src/pages/`, `components/` | Module 1 Web UI: Start and Results screens, detail panels |
 | `frontend/src/api.js`, `hooks/useRunPolling.js`, `mocks/` | the UI side of the API contract |
-| `backend/app/main.py` | Module 2 API: start, list, open and export runs |
+| `backend/app/main.py` | Module 2 API: start, list, open, export and delete runs |
 | `backend/app/runner.py`, `pipeline.py`, `outcome.py` | Module 2: background run, one at a time, time limit, step order, outcome |
 | `backend/app/validation.py`, `extraction.py` | Module 3: input validation, text + source map |
 | `backend/app/detectors/` | Module 4: `Hit`, categories, fingerprint, locate; custom rules, Gitleaks, TruffleHog |

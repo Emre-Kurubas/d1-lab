@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { exportRun } from '../api.js'
+import { deleteRun, exportRun } from '../api.js'
 import CveTable from '../components/CveTable.jsx'
 import DetailsPanel from '../components/DetailsPanel.jsx'
 import OutcomeBadge from '../components/OutcomeBadge.jsx'
@@ -12,8 +12,9 @@ import { STEP_LABEL, fmtTime, runLabel } from '../labels.js'
 export default function ResultsPage({ runId, onBack }) {
   const { run, error } = useRunPolling(runId)
   const [selectedId, setSelectedId] = useState(null)
-  const [exporting, setExporting] = useState(false)
-  const [exportError, setExportError] = useState('')
+  const [action, setAction] = useState(null)
+  const [actionError, setActionError] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   // show the first finding's details once the results are in
   useEffect(() => {
@@ -40,8 +41,8 @@ export default function ResultsPage({ runId, onBack }) {
   const index = run.secrets.findIndex((s) => s.id === selectedId)
 
   async function downloadRun() {
-    setExportError('')
-    setExporting(true)
+    setActionError('')
+    setAction('export')
     try {
       const blob = await exportRun(runId)
       const url = URL.createObjectURL(blob)
@@ -51,9 +52,23 @@ export default function ResultsPage({ runId, onBack }) {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (err) {
-      setExportError(err.message)
+      setActionError(err.message)
     } finally {
-      setExporting(false)
+      setAction(null)
+    }
+  }
+
+  async function removeRun() {
+    setActionError('')
+    setAction('delete')
+    try {
+      await deleteRun(runId)
+      onBack()
+    } catch (err) {
+      if (err.status === 404) onBack()
+      else setActionError(err.message)
+    } finally {
+      setAction(null)
     }
   }
 
@@ -68,12 +83,29 @@ export default function ResultsPage({ runId, onBack }) {
           </div>
           <div className="run-actions">
             <OutcomeBadge run={run} />
-            <button className="primary" type="button" onClick={downloadRun} disabled={!finished || exporting}>
-              {exporting ? 'Preparing JSON…' : 'Export JSON'}
+            <button className="primary" type="button" onClick={downloadRun} disabled={!finished || action !== null}>
+              {action === 'export' ? 'Preparing JSON…' : 'Export JSON'}
+            </button>
+            <button type="button" className="danger" disabled={!finished || action !== null || confirmDelete}
+              onClick={() => { setActionError(''); setConfirmDelete(true) }}>
+              Delete run
             </button>
           </div>
         </div>
-        {!finished && <p className="muted small">Export is available when the analysis has finished.</p>}
+        {confirmDelete && (
+          <section className="warning" aria-label="Confirm deletion">
+            <p>Delete {runLabel(run)} and its stored files? Downloaded JSON files are kept.</p>
+            <div className="run-actions">
+              <button type="button" className="danger" disabled={action !== null} onClick={removeRun}>
+                {action === 'delete' ? 'Deleting…' : 'Confirm delete'}
+              </button>
+              <button type="button" className="secondary" disabled={action !== null} onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </button>
+            </div>
+          </section>
+        )}
+        {!finished && <p className="muted small">Export and delete are available when the analysis has finished.</p>}
         <StepList steps={run.steps} />
         {finished && run.outcome !== 'completed' && (
           <p className="warning" role="status">
@@ -83,7 +115,7 @@ export default function ResultsPage({ runId, onBack }) {
           </p>
         )}
         {error && <p className="rejected">{error.message} Trying again…</p>}
-        {exportError && <p className="rejected" role="alert">{exportError}</p>}
+        {actionError && <p className="rejected" role="alert">{actionError}</p>}
       </section>
 
       <section className="card">
