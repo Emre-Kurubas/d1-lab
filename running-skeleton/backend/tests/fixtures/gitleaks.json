@@ -1,0 +1,42 @@
+[
+ {
+  "Description": "Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure.",
+  "StartLine": 33,
+  "EndLine": 33,
+  "StartColumn": 24,
+  "EndColumn": 63,
+  "Match": "<TOKEN_S3>",
+  "Secret": "<TOKEN_S3>",
+  "File": "data/runs/7/text.txt",
+  "SymlinkFile": "",
+  "Commit": "",
+  "Entropy": 4.921928,
+  "Author": "",
+  "Email": "",
+  "Date": "",
+  "Message": "",
+  "Tags": [],
+  "RuleID": "github-pat",
+  "Fingerprint": "data/runs/7/text.txt:github-pat:33"
+ },
+ {
+  "Description": "Identified a Private Key, which may compromise cryptographic security and sensitive data encryption.",
+  "StartLine": 5,
+  "EndLine": 31,
+  "StartColumn": 2,
+  "EndColumn": 30,
+  "Match": "<PEM_BLOCK_S2>",
+  "Secret": "<PEM_BLOCK_S2>",
+  "File": "data/runs/7/text.txt",
+  "SymlinkFile": "",
+  "Commit": "",
+  "Entropy": 6.031801,
+  "Author": "",
+  "Email": "",
+  "Date": "",
+  "Message": "",
+  "Tags": [],
+  "RuleID": "private-key",
+  "Fingerprint": "data/runs/7/text.txt:private-key:5"
+ }
+]

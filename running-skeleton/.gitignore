@@ -13,3 +13,6 @@ samples/*.bin
 # frontend
 frontend/node_modules/
 frontend/dist/
+
+# analysis tools installed by scripts/install_tools.*
+tools/bin/

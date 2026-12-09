@@ -1,7 +1,10 @@
 """Run Store (SDD 4.10): the only module that touches the SQLite file and the work areas.
 
-The skeleton keeps two of the thirteen tables of SDD Section 6: run and step.
+No table holds a secret value (FR-DAT-004). Values exist only in the raw tool output inside
+data/runs/<id>/, which is not in Git and never logged. The fingerprint stays in the database:
+it is never sent to the UI.
 """
+import json
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -13,27 +16,67 @@ DB_PATH = DATA_DIR / "runs.db"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS run (
-    id              INTEGER PRIMARY KEY,
-    name            TEXT NOT NULL,
-    state           TEXT NOT NULL,      -- in_progress, finished
-    outcome         TEXT,               -- completed, completed_with_partial_results, failed, timed_out
-    outcome_reason  TEXT,
-    firmware_name   TEXT NOT NULL,
-    firmware_sha256 TEXT NOT NULL,
-    sbom_sha256     TEXT NOT NULL,
-    started_at      TEXT NOT NULL,
-    finished_at     TEXT
+    id               INTEGER PRIMARY KEY,
+    name             TEXT NOT NULL,
+    state            TEXT NOT NULL,     -- in_progress, finished
+    outcome          TEXT,              -- completed, completed_with_partial_results, failed, timed_out
+    outcome_reason   TEXT,
+    firmware_name    TEXT NOT NULL,
+    firmware_sha256  TEXT NOT NULL,
+    sbom_sha256      TEXT NOT NULL,
+    started_at       TEXT NOT NULL,
+    finished_at      TEXT,
+    rule_set_version TEXT,
+    cve_snapshot     TEXT,
+    tool_versions    TEXT,              -- JSON: {"gitleaks": "8.21.2", ...}
+    step_settings    TEXT               -- JSON: {"min_string_length": 6, "run_time_limit_s": 600}
 );
 CREATE TABLE IF NOT EXISTS step (
     id            INTEGER PRIMARY KEY,
     run_id        INTEGER NOT NULL REFERENCES run(id) ON DELETE CASCADE,
-    name          TEXT NOT NULL,        -- extraction, gitleaks, custom_scanner
+    name          TEXT NOT NULL,
     status        TEXT NOT NULL,        -- pending, running, succeeded, failed, timed_out, not_run
     error_reason  TEXT,
     finding_count INTEGER,              -- set only when the step succeeded; can be 0
     tool_version  TEXT
 );
+CREATE TABLE IF NOT EXISTS secret_finding (
+    id              INTEGER PRIMARY KEY,
+    run_id          INTEGER NOT NULL REFERENCES run(id) ON DELETE CASCADE,
+    category        TEXT NOT NULL,      -- api_key | password | private_key | other
+    value_status    TEXT NOT NULL,      -- isolated | not_isolated
+    location_status TEXT NOT NULL,      -- established | not_established
+    fingerprint     TEXT                -- HMAC; never sent to the UI or an export
+);
+CREATE TABLE IF NOT EXISTS detector_hit (
+    id              INTEGER PRIMARY KEY,
+    finding_id      INTEGER NOT NULL REFERENCES secret_finding(id) ON DELETE CASCADE,
+    step_id         INTEGER NOT NULL REFERENCES step(id) ON DELETE CASCADE,
+    rule_id         TEXT,
+    native_category TEXT,
+    byte_start      INTEGER,
+    byte_end        INTEGER
+);
+CREATE TABLE IF NOT EXISTS sbom_component (
+    id           INTEGER PRIMARY KEY,
+    run_id       INTEGER NOT NULL REFERENCES run(id) ON DELETE CASCADE,
+    name         TEXT,
+    version      TEXT,
+    bom_ref      TEXT,
+    check_status TEXT NOT NULL,         -- matched | no_known_cve | not_evaluated
+    reason       TEXT
+);
+CREATE TABLE IF NOT EXISTS cve_finding (
+    id              INTEGER PRIMARY KEY,
+    run_id          INTEGER NOT NULL REFERENCES run(id) ON DELETE CASCADE,
+    component_id    INTEGER NOT NULL REFERENCES sbom_component(id) ON DELETE CASCADE,
+    cve_id          TEXT NOT NULL,
+    matching_tool   TEXT NOT NULL,      -- "grype"
+    location_status TEXT NOT NULL       -- where in the image the component is: not established in the MVP
+);
 """
+# columns added after the skeleton: added to an existing runs.db on start, so it need not be deleted
+_RUN_COLUMNS_ADDED = ("rule_set_version", "cve_snapshot", "tool_versions", "step_settings")
 
 
 def now() -> str:
@@ -45,6 +88,7 @@ def connect() -> sqlite3.Connection:
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     return con
+
 
 @contextmanager
 def db():
@@ -58,13 +102,21 @@ def db():
 
 
 def init() -> None:
-    """Create the tables, and mark runs left in progress by a crash as failed (NFR-AVL-001)."""
+    """Create the tables, and close runs left in progress by a crash as failed (NFR-AVL-001)."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with db() as con:
         con.executescript(SCHEMA)
-        con.execute(
-            "UPDATE run SET state = 'finished', outcome = 'failed', outcome_reason = 'interrupted', "
-            "finished_at = ? WHERE state = 'in_progress'", (now(),))
+        have = {r["name"] for r in con.execute("PRAGMA table_info(run)")}
+        for col in _RUN_COLUMNS_ADDED:
+            if col not in have:
+                con.execute(f"ALTER TABLE run ADD COLUMN {col} TEXT")
+        stale = [r["id"] for r in con.execute("SELECT id FROM run WHERE state = 'in_progress'")]
+        for run_id in stale:
+            con.execute("UPDATE step SET status = 'failed', error_reason = 'interrupted' "
+                        "WHERE run_id = ? AND status = 'running'", (run_id,))
+            con.execute("UPDATE step SET status = 'not_run' WHERE run_id = ? AND status = 'pending'", (run_id,))
+            con.execute("UPDATE run SET state = 'finished', outcome = 'failed', outcome_reason = 'interrupted', "
+                        "finished_at = ? WHERE id = ?", (now(), run_id))
 
 
 def work_area(run_id: int) -> Path:
@@ -73,15 +125,25 @@ def work_area(run_id: int) -> Path:
     return path
 
 
-def create_run(name: str, firmware_name: str, firmware_sha256: str, sbom_sha256: str, steps: list[str]) -> int:
+def create_run(name: str, firmware_name: str, firmware_sha256: str, sbom_sha256: str, steps: list[str],
+               step_settings: dict) -> int:
     with db() as con:
         cur = con.execute(
-            "INSERT INTO run (name, state, firmware_name, firmware_sha256, sbom_sha256, started_at) "
-            "VALUES (?, 'in_progress', ?, ?, ?, ?)", (name, firmware_name, firmware_sha256, sbom_sha256, now()))
+            "INSERT INTO run (name, state, firmware_name, firmware_sha256, sbom_sha256, started_at, step_settings) "
+            "VALUES (?, 'in_progress', ?, ?, ?, ?, ?)",
+            (name, firmware_name, firmware_sha256, sbom_sha256, now(), json.dumps(step_settings)))
         run_id = cur.lastrowid
         con.executemany("INSERT INTO step (run_id, name, status) VALUES (?, ?, 'pending')",
                         [(run_id, s) for s in steps])
     return run_id
+
+
+def set_run_provenance(run_id: int, **fields) -> None:
+    allowed = {"rule_set_version", "cve_snapshot", "tool_versions"}
+    cols = {k: (json.dumps(v) if isinstance(v, dict) else v) for k, v in fields.items() if k in allowed}
+    if cols:
+        with db() as con:
+            con.execute(f"UPDATE run SET {', '.join(f'{k} = ?' for k in cols)} WHERE id = ?", (*cols.values(), run_id))
 
 
 def set_step(run_id: int, name: str, status: str, *, error_reason: str | None = None,
@@ -98,22 +160,95 @@ def finish_run(run_id: int, outcome: str, reason: str | None = None) -> None:
                     "WHERE id = ?", (outcome, reason, now(), run_id))
 
 
-def get_steps(run_id: int) -> list[dict]:
+def save_findings(run_id: int, findings) -> None:
+    """findings: assembly.Finding list. Writes no value: only category, statuses, fingerprint, byte ranges."""
     with db() as con:
-        rows = con.execute("SELECT name, status, error_reason, finding_count, tool_version FROM step "
-                           "WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()
+        step_ids = {r["name"]: r["id"] for r in con.execute("SELECT id, name FROM step WHERE run_id = ?", (run_id,))}
+        for f in findings:
+            fid = con.execute(
+                "INSERT INTO secret_finding (run_id, category, value_status, location_status, fingerprint) "
+                "VALUES (?, ?, ?, ?, ?)", (run_id, f.category, f.value_status, f.location_status, f.fingerprint)).lastrowid
+            con.executemany(
+                "INSERT INTO detector_hit (finding_id, step_id, rule_id, native_category, byte_start, byte_end) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [(fid, step_ids[h.detector], h.rule_id, h.native_category, h.byte_start, h.byte_end) for h in f.hits])
+
+
+def save_components(run_id: int, components) -> None:
+    """components: cve.Component list."""
+    with db() as con:
+        for c in components:
+            cid = con.execute(
+                "INSERT INTO sbom_component (run_id, name, version, bom_ref, check_status, reason) "
+                "VALUES (?, ?, ?, ?, ?, ?)", (run_id, c.name, c.version, c.bom_ref, c.check_status, c.reason)).lastrowid
+            con.executemany(
+                "INSERT INTO cve_finding (run_id, component_id, cve_id, matching_tool, location_status) "
+                "VALUES (?, ?, ?, 'grype', 'not_established')", [(run_id, cid, cve) for cve in c.cves])
+
+
+# --- reading: the JSON of docs/api-contract.md -------------------------------------------------
+
+def get_steps(run_id: int, con: sqlite3.Connection | None = None) -> list[dict]:
+    if con is None:
+        with db() as c:
+            return get_steps(run_id, c)
+    rows = con.execute("SELECT name, status, error_reason, finding_count, tool_version FROM step "
+                       "WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()
     return [dict(r) for r in rows]
+
+
+def _summary(row: sqlite3.Row, con) -> dict:
+    run_id = row["id"]
+    return {
+        "id": run_id, "name": row["name"], "firmware_name": row["firmware_name"],
+        "state": row["state"], "outcome": row["outcome"], "outcome_reason": row["outcome_reason"],
+        "started_at": row["started_at"], "finished_at": row["finished_at"],
+        "steps": [{k: s[k] for k in ("name", "status", "finding_count", "error_reason")}
+                  for s in get_steps(run_id, con)],
+        "secret_count": con.execute("SELECT COUNT(*) FROM secret_finding WHERE run_id = ?", (run_id,)).fetchone()[0],
+        "cve_count": con.execute("SELECT COUNT(*) FROM cve_finding WHERE run_id = ?", (run_id,)).fetchone()[0],
+    }
+
+
+def list_runs() -> list[dict]:
+    """The short list for the Start screen: no findings, newest first."""
+    with db() as con:
+        return [_summary(r, con) for r in con.execute("SELECT * FROM run ORDER BY id DESC").fetchall()]
 
 
 def get_run(run_id: int) -> dict | None:
     with db() as con:
         row = con.execute("SELECT * FROM run WHERE id = ?", (run_id,)).fetchone()
-    if row is None:
-        return None
-    return {**dict(row), "steps": get_steps(run_id)}
+        if row is None:
+            return None
+        run = _summary(row, con)
+        del run["secret_count"], run["cve_count"]
+        run.update({
+            "firmware_sha256": row["firmware_sha256"], "sbom_sha256": row["sbom_sha256"],
+            "provenance": {
+                "tool_versions": json.loads(row["tool_versions"] or "{}"),
+                "rule_set_version": row["rule_set_version"],
+                "cve_snapshot": row["cve_snapshot"],
+                "step_settings": json.loads(row["step_settings"] or "{}"),
+            },
+            "secrets": _secrets(run_id, con),
+            "components": [dict(r) for r in con.execute(
+                "SELECT id, name, version, check_status, reason FROM sbom_component WHERE run_id = ? ORDER BY id",
+                (run_id,))],
+            "cves": [dict(r) for r in con.execute(
+                "SELECT f.id, f.component_id, c.name AS component, c.version, f.cve_id, f.matching_tool "
+                "FROM cve_finding f JOIN sbom_component c ON c.id = f.component_id "
+                "WHERE f.run_id = ? ORDER BY c.id, f.cve_id", (run_id,))],
+        })
+    return run
 
 
-def list_runs() -> list[dict]:
-    with db() as con:
-        ids = [r["id"] for r in con.execute("SELECT id FROM run ORDER BY id DESC")]
-    return [get_run(i) for i in ids]
+def _secrets(run_id: int, con) -> list[dict]:
+    out = []
+    for f in con.execute("SELECT id, category, value_status, location_status FROM secret_finding "
+                         "WHERE run_id = ? ORDER BY id", (run_id,)).fetchall():
+        hits = con.execute(
+            "SELECT s.name AS detector, h.rule_id, h.byte_start, h.byte_end FROM detector_hit h "
+            "JOIN step s ON s.id = h.step_id WHERE h.finding_id = ? ORDER BY h.step_id, h.id", (f["id"],)).fetchall()
+        out.append({**dict(f), "hits": [dict(h) for h in hits]})
+    return out

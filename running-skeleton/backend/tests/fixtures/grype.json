@@ -1,0 +1,138 @@
+{
+ "matches": [
+  {
+   "vulnerability": {
+    "id": "CVE-2022-37434",
+    "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2022-37434",
+    "namespace": "nvd:cpe",
+    "severity": "Critical"
+   },
+   "relatedVulnerabilities": [],
+   "matchDetails": [],
+   "artifact": {
+    "id": "zlib",
+    "name": "zlib",
+    "version": "1.2.12",
+    "type": "UnknownPackage",
+    "cpes": [
+     "cpe:2.3:a:zlib:zlib:1.2.12:*:*:*:*:*:*:*"
+    ],
+    "purl": "pkg:generic/zlib@1.2.12"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "CVE-2022-23852",
+    "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2022-23852",
+    "namespace": "nvd:cpe",
+    "severity": "Critical"
+   },
+   "relatedVulnerabilities": [],
+   "matchDetails": [],
+   "artifact": {
+    "id": "libexpat",
+    "name": "libexpat",
+    "version": "2.4.3",
+    "type": "UnknownPackage",
+    "cpes": [
+     "cpe:2.3:a:libexpat_project:libexpat:2.4.3:*:*:*:*:*:*:*"
+    ],
+    "purl": "pkg:github/libexpat/libexpat@2.4.3"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "CVE-2022-25235",
+    "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2022-25235",
+    "namespace": "nvd:cpe",
+    "severity": "Critical"
+   },
+   "relatedVulnerabilities": [],
+   "matchDetails": [],
+   "artifact": {
+    "id": "libexpat",
+    "name": "libexpat",
+    "version": "2.4.3",
+    "type": "UnknownPackage",
+    "cpes": [
+     "cpe:2.3:a:libexpat_project:libexpat:2.4.3:*:*:*:*:*:*:*"
+    ],
+    "purl": "pkg:github/libexpat/libexpat@2.4.3"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "CVE-2019-11834",
+    "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2019-11834",
+    "namespace": "nvd:cpe",
+    "severity": "Critical"
+   },
+   "relatedVulnerabilities": [],
+   "matchDetails": [],
+   "artifact": {
+    "id": "cjson",
+    "name": "cJSON",
+    "version": "1.7.10",
+    "type": "UnknownPackage",
+    "cpes": [
+     "cpe:2.3:a:davegamble:cjson:1.7.10:*:*:*:*:*:*:*"
+    ],
+    "purl": "pkg:github/DaveGamble/cJSON@1.7.10"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "CVE-2023-43615",
+    "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2023-43615",
+    "namespace": "nvd:cpe",
+    "severity": "High"
+   },
+   "relatedVulnerabilities": [],
+   "matchDetails": [],
+   "artifact": {
+    "id": "mbedtls",
+    "name": "mbedtls",
+    "version": "3.4.0",
+    "type": "UnknownPackage",
+    "cpes": [
+     "cpe:2.3:a:trustedfirmware:mbed_tls:3.4.0:*:*:*:*:*:*:*"
+    ],
+    "purl": "pkg:github/Mbed-TLS/mbedtls@3.4.0"
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "GHSA-xxxx-yyyy-zzzz",
+    "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2022-37434",
+    "namespace": "nvd:cpe",
+    "severity": "Critical"
+   },
+   "relatedVulnerabilities": [
+    {
+     "id": "CVE-2099-0001",
+     "dataSource": "test",
+     "namespace": "nvd:cpe"
+    }
+   ],
+   "matchDetails": [],
+   "artifact": {
+    "id": "zlib",
+    "name": "zlib",
+    "version": "1.2.12",
+    "type": "UnknownPackage",
+    "cpes": [
+     "cpe:2.3:a:zlib:zlib:1.2.12:*:*:*:*:*:*:*"
+    ],
+    "purl": "pkg:generic/zlib@1.2.12"
+   }
+  }
+ ],
+ "source": {
+  "type": "sbom",
+  "target": "data/runs/7/sbom.json"
+ },
+ "descriptor": {
+  "name": "grype",
+  "version": "0.122.1"
+ }
+}

@@ -1,0 +1,66 @@
+{
+  "id": 7,
+  "name": "lab-fw",
+  "firmware_name": "lab-fw.bin",
+  "state": "in_progress",
+  "outcome": null,
+  "outcome_reason": null,
+  "started_at": "2026-12-06T10:02:11Z",
+  "finished_at": null,
+  "steps": [
+    {
+      "name": "extraction",
+      "status": "succeeded",
+      "finding_count": 55,
+      "error_reason": null
+    },
+    {
+      "name": "custom_scanner",
+      "status": "succeeded",
+      "finding_count": 2,
+      "error_reason": null
+    },
+    {
+      "name": "gitleaks",
+      "status": "running",
+      "finding_count": null,
+      "error_reason": null
+    },
+    {
+      "name": "trufflehog",
+      "status": "pending",
+      "finding_count": null,
+      "error_reason": null
+    },
+    {
+      "name": "assembly",
+      "status": "pending",
+      "finding_count": null,
+      "error_reason": null
+    },
+    {
+      "name": "cve_matching",
+      "status": "pending",
+      "finding_count": null,
+      "error_reason": null
+    }
+  ],
+  "firmware_sha256": "cb9936f5897a0d8f329f1388e7e1a0d04f33bfab7fb15b126153c3d09cc73a34",
+  "sbom_sha256": "0acc9de93dfc9db971a3c170acd51c5cda7fe56bf222b34d7e1d4add2d2f7cc4",
+  "provenance": {
+    "tool_versions": {
+      "gitleaks": "8.21.2",
+      "trufflehog": null,
+      "grype": "0.122.1"
+    },
+    "rule_set_version": "0.2",
+    "cve_snapshot": null,
+    "step_settings": {
+      "min_string_length": 6,
+      "run_time_limit_s": 600
+    }
+  },
+  "secrets": [],
+  "components": [],
+  "cves": []
+}
