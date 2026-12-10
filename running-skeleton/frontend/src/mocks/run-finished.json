@@ -23,7 +23,7 @@
     {
       "name": "gitleaks",
       "status": "succeeded",
-      "finding_count": 2,
+      "finding_count": 4,
       "error_reason": null
     },
     {
@@ -94,6 +94,20 @@
           "rule_id": "private-key",
           "byte_start": 9488,
           "byte_end": 11162,
+          "native_category": "private-key"
+        },
+        {
+          "detector": "gitleaks",
+          "rule_id": "private-key",
+          "byte_start": 12400,
+          "byte_end": 14068,
+          "native_category": "private-key"
+        },
+        {
+          "detector": "gitleaks",
+          "rule_id": "private-key",
+          "byte_start": null,
+          "byte_end": null,
           "native_category": "private-key"
         }
       ]

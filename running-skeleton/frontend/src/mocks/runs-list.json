@@ -24,7 +24,7 @@
       {
         "name": "gitleaks",
         "status": "succeeded",
-        "finding_count": 2,
+        "finding_count": 4,
         "error_reason": null
       },
       {
@@ -51,6 +51,56 @@
   },
   {
     "id": 6,
+    "name": "no-findings",
+    "firmware_name": "lab-fw.bin",
+    "state": "finished",
+    "outcome": "completed",
+    "outcome_reason": null,
+    "started_at": "2026-12-05T16:40:02Z",
+    "finished_at": "2026-12-05T16:40:03Z",
+    "steps": [
+      {
+        "name": "extraction",
+        "status": "succeeded",
+        "finding_count": 1,
+        "error_reason": null
+      },
+      {
+        "name": "custom_scanner",
+        "status": "succeeded",
+        "finding_count": 0,
+        "error_reason": null
+      },
+      {
+        "name": "gitleaks",
+        "status": "succeeded",
+        "finding_count": 0,
+        "error_reason": null
+      },
+      {
+        "name": "trufflehog",
+        "status": "succeeded",
+        "finding_count": 0,
+        "error_reason": null
+      },
+      {
+        "name": "assembly",
+        "status": "succeeded",
+        "finding_count": 0,
+        "error_reason": null
+      },
+      {
+        "name": "cve_matching",
+        "status": "succeeded",
+        "finding_count": 0,
+        "error_reason": null
+      }
+    ],
+    "secret_count": 0,
+    "cve_count": 0
+  },
+  {
+    "id": 5,
     "name": "lab-fw",
     "firmware_name": "lab-fw.bin",
     "state": "finished",
