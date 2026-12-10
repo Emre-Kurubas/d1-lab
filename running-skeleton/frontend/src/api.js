@@ -38,6 +38,16 @@ const mockPolls = {}
 const deletedMockRuns = new Set()
 const later = (value) => new Promise((resolve) => setTimeout(() => resolve(copy(value)), 150))
 
+function finishedMock(id) {
+  const { secret_count, cve_count, ...summary } = runsList.find((item) => item.id === id) ?? {}
+  return {
+    ...runFinished, ...summary, id,
+    secrets: secret_count === 0 ? [] : runFinished.secrets,
+    components: cve_count === 0 ? [] : runFinished.components,
+    cves: cve_count === 0 ? [] : runFinished.cves,
+  }
+}
+
 /** Short list of stored runs, newest first: no findings. */
 export function listRuns() {
   if (USE_MOCK) return later(runsList.filter((run) => !deletedMockRuns.has(run.id)))
@@ -48,6 +58,7 @@ export function listRuns() {
 export function getRun(id) {
   if (USE_MOCK) {
     if (deletedMockRuns.has(id)) return Promise.reject(new ApiError(404, 'No such run.'))
+    if (id !== runFinished.id && runsList.some((item) => item.id === id)) return later(finishedMock(id))
     mockPolls[id] = (mockPolls[id] ?? 0) + 1
     const run = mockPolls[id] <= 2 ? runRunning : runFinished
     return later({ ...run, id: Number(id) })
@@ -59,8 +70,8 @@ export function getRun(id) {
 export async function exportRun(id) {
   if (USE_MOCK) {
     if (deletedMockRuns.has(id)) throw new ApiError(404, 'No such run.')
-    if ((mockPolls[id] ?? 0) <= 2) throw new ApiError(409, 'The analysis is still running.')
-    const data = await later({ ...exportMetadata, run: { ...runFinished, id: Number(id) } })
+    if (id === runFinished.id && (mockPolls[id] ?? 0) <= 2) throw new ApiError(409, 'The analysis is still running.')
+    const data = await later({ ...exportMetadata, run: finishedMock(id) })
     return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   }
   const res = await requestResponse(`/api/runs/${id}/export`)
@@ -70,7 +81,7 @@ export async function exportRun(id) {
 export async function deleteRun(id) {
   if (USE_MOCK) {
     if (deletedMockRuns.has(id)) throw new ApiError(404, 'No such run.')
-    if ((mockPolls[id] ?? 0) <= 2) throw new ApiError(409, 'The analysis is still running.')
+    if (id === runFinished.id && (mockPolls[id] ?? 0) <= 2) throw new ApiError(409, 'The analysis is still running.')
     deletedMockRuns.add(id)
     return
   }

@@ -27,9 +27,19 @@ export const fmtTime = (iso) => (iso ? iso.replace('T', ' ').replace('Z', '') : 
 export const fmtInt = (n) => n.toLocaleString('en-US')
 export const runLabel = (run) => `${run.name} #${String(run.id).padStart(4, '0')}`
 
+export const SECRET_DETECTORS = ['custom_scanner', 'gitleaks', 'trufflehog']
+
+export function hitsByDetector(secrets, detector) {
+  return secrets.flatMap((secret) => secret.hits.flatMap((hit, index) => (
+    hit.detector === detector
+      ? [{ id: `${secret.id}-${index}`, findingId: secret.id, valueStatus: secret.value_status, hit }]
+      : []
+  ))).sort((a, b) => (a.hit.byte_start ?? Number.MAX_SAFE_INTEGER) - (b.hit.byte_start ?? Number.MAX_SAFE_INTEGER))
+}
+
 export function resultAvailability(steps) {
   const succeeded = new Set(steps.filter((step) => step.status === 'succeeded').map((step) => step.name))
-  const checkedSecrets = ['custom_scanner', 'gitleaks', 'trufflehog'].some((name) => succeeded.has(name))
+  const checkedSecrets = SECRET_DETECTORS.some((name) => succeeded.has(name))
   return {
     checkedSecrets,
     savedSecrets: checkedSecrets && succeeded.has('assembly'),

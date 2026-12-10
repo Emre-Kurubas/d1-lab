@@ -296,6 +296,22 @@ def test_unlocated_finding_is_kept_and_run_is_partial(no_tools, monkeypatch):
     assert unlocated[0]["hits"][0]["byte_start"] is None
 
 
+def test_saved_reports_match_each_successful_detector_count(no_tools, monkeypatch):
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "gitleaks", lambda *_: [
+        make_hit("gitleaks", "CS-PWD-01", PASSWORD, 1),
+        make_hit("gitleaks", "CS-PWD-01", PASSWORD, 1),
+        make_hit("gitleaks", "test-rule", None, 1),
+    ])
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "trufflehog", lambda *_: [])
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+    hits = [hit for secret in run["secrets"] for hit in secret["hits"]]
+    counts = {step["name"]: step["finding_count"] for step in run["steps"] if step["status"] == "succeeded"}
+    assert counts["gitleaks"] == 3 and counts["trufflehog"] == 0
+    for detector in pipeline.DETECTORS:
+        assert counts[detector] == sum(hit["detector"] == detector for hit in hits)
+
+
 def test_second_run_while_one_is_running_is_409_and_creates_nothing():
     with client() as c:
         before = len(c.get("/api/runs").json())

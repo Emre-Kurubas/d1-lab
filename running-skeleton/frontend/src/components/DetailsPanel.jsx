@@ -1,7 +1,7 @@
 import { CATEGORY, MASK, STEP_LABEL, bytesRange } from '../labels.js'
 
 /** One finding: what it is, where it is in the image and which detectors reported it (SDD Fig. 3-3, left). */
-export default function DetailsPanel({ secret, index }) {
+export default function DetailsPanel({ secret, index, detectorView }) {
   if (!secret) {
     return (
       <section className="card">
@@ -12,7 +12,7 @@ export default function DetailsPanel({ secret, index }) {
   }
   return (
     <section className="card">
-      <h2>Finding {index + 1} · {CATEGORY[secret.category] ?? secret.category}</h2>
+      <h2>{detectorView ? 'Combined finding' : 'Finding'} {index + 1} · {CATEGORY[secret.category] ?? secret.category}</h2>
       <dl className="facts">
         <dt>Value</dt>
         <dd className="mask">{secret.value_status === 'isolated' ? MASK : 'not isolated by the detector'}</dd>

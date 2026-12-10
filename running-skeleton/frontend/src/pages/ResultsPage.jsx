@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 import { deleteRun, exportRun } from '../api.js'
 import CveTable from '../components/CveTable.jsx'
 import DetailsPanel from '../components/DetailsPanel.jsx'
+import DetectorReports from '../components/DetectorReports.jsx'
 import OutcomeBadge from '../components/OutcomeBadge.jsx'
 import RunDetailsPanel from '../components/RunDetailsPanel.jsx'
 import SecretsTable from '../components/SecretsTable.jsx'
 import StepList from '../components/StepList.jsx'
 import { useRunPolling } from '../hooks/useRunPolling.js'
-import { STEP_LABEL, fmtTime, resultAvailability, runLabel } from '../labels.js'
+import { SECRET_DETECTORS, STEP_LABEL, fmtTime, resultAvailability, runLabel } from '../labels.js'
 
 export default function ResultsPage({ runId, onBack }) {
   const { run, error } = useRunPolling(runId)
   const [selectedId, setSelectedId] = useState(null)
+  const [detector, setDetector] = useState('')
   const [action, setAction] = useState(null)
   const [actionError, setActionError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -125,8 +127,22 @@ export default function ResultsPage({ runId, onBack }) {
       </section>
 
       <section className="card">
-        <h2>Hardcoded secrets {finished && savedSecrets && <span className="count">{run.secrets.length}</span>}</h2>
-        {finished && !savedSecrets
+        <div className="run-head">
+          <h2>Hardcoded secrets {finished && savedSecrets && !detector && <span className="count">{run.secrets.length}</span>}</h2>
+          {finished && (
+            <label className="run-actions">
+              View
+              <select value={detector} onChange={(event) => setDetector(event.target.value)}>
+                <option value="">Combined</option>
+                {SECRET_DETECTORS.map((name) => <option key={name} value={name}>{STEP_LABEL[name]}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        {detector ? (
+          <DetectorReports detector={detector} step={run.steps.find((step) => step.name === detector)}
+            savedSecrets={savedSecrets} secrets={run.secrets} selectedId={selectedId} onSelect={setSelectedId} />
+        ) : finished && !savedSecrets
           ? <p className="muted">{checkedSecrets ? 'Secret results are unavailable.' : 'Secrets were not checked.'}</p>
           : <SecretsTable secrets={run.secrets} selectedId={selectedId} onSelect={setSelectedId} finished={finished} />}
       </section>
@@ -139,7 +155,7 @@ export default function ResultsPage({ runId, onBack }) {
       </section>
 
       <div className="two-col">
-        <DetailsPanel secret={run.secrets[index]} index={index} />
+        <DetailsPanel secret={run.secrets[index]} index={index} detectorView={Boolean(detector)} />
         <RunDetailsPanel run={run} />
       </div>
     </main>

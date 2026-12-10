@@ -136,6 +136,7 @@ Things to show:
 - **409:** start a second analysis while one runs (or with `curl`, below).
 - **422:** choose any non-firmware file (e.g. this README) as the firmware image.
 - **F5** on the Results screen keeps the run: it comes from the database.
+- In **Hardcoded secrets**, choose a detector under **View** to see its individual reports and rule names. **Combined** brings back the merged list. In mock mode, #0007 has repeated reports and a failed detector, #0006 shows zero after a successful scan, and #0005 shows **Not checked** for secrets.
 - **Export JSON** on the Results screen saves `run-0001.json` for run #0001.
 - **Delete run** asks for confirmation and removes the finished run and its local work files.
 
