@@ -10,6 +10,21 @@ backend/data/
 # generated sample image
 samples/*.bin
 
+# lab firmware: planted (made-up) secrets, fetched library sources, build outputs
+firmware/lab-fw/main/config_default.json
+firmware/lab-fw/main/device_key.pem
+firmware/lab-fw/main/ca_cert.pem
+firmware/lab-fw/main/secrets.h
+firmware/lab-fw/components/*/src/
+firmware/lab-fw/build/
+firmware/lab-fw/dist/
+firmware/lab-fw/sdkconfig
+firmware/lab-fw/sdkconfig.old
+firmware/lab-fw/managed_components/
+firmware/lab-fw/dependencies.lock
+# answer keys hold the planted values
+backend/evaluator/keys/
+
 # frontend
 frontend/node_modules/
 frontend/dist/

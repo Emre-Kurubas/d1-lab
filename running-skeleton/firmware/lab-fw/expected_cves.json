@@ -1,0 +1,10 @@
+{
+  "note": "The CVEs the answer key expects CVE matching to find. Each one was checked against Grype's output for dist/lab-fw.cdx.json (Grype 0.122.1, DB built 2026-12-06); more matches are fine, only CVE recall is measured. freertos comes from ESP-IDF's own SBOM manifest; CVE-2024-28115 concerns ARM MPU ports, not the ESP32: a match is not an exploitable vulnerability (FR-CVE-005). mbedtls of the doc's v0.1 list is not linked into this image, so the SBOM rightly leaves it out.",
+  "cves": [
+    {"component": "zlib", "version": "1.2.12", "cve_id": "CVE-2022-37434"},
+    {"component": "cJSON", "version": "1.7.10", "cve_id": "CVE-2019-11834"},
+    {"component": "libexpat", "version": "2.4.3", "cve_id": "CVE-2022-25235"},
+    {"component": "libexpat", "version": "2.4.3", "cve_id": "CVE-2022-23852"},
+    {"component": "freertos", "version": "10.5.1", "cve_id": "CVE-2024-28115"}
+  ]
+}

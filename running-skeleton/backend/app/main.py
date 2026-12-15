@@ -1,5 +1,4 @@
 """API Layer (SDD 4.2 / 5.2): the REST endpoints of docs/api-contract.md, and the built web UI on the same port."""
-import hashlib
 import json
 import sqlite3
 from contextlib import asynccontextmanager
@@ -11,8 +10,6 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import runner, store
-from .extraction import MIN_STRING_LENGTH
-from .outcome import STEPS
 from .validation import Rejected, validate
 
 UI_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -115,18 +112,7 @@ def create_run(firmware: UploadFile = File(...), sbom: UploadFile = File(...)) -
         raise HTTPException(status_code=409, detail="An analysis is already running. No run was created.")
 
     try:
-        firmware_name = Path(firmware.filename or "firmware.bin").name
-        run_id = store.create_run(
-            name=Path(firmware_name).stem[:80],
-            firmware_name=firmware_name[:255],
-            firmware_sha256=hashlib.sha256(fw).hexdigest(),
-            sbom_sha256=hashlib.sha256(sb).hexdigest(),
-            steps=STEPS,
-            step_settings={"min_string_length": MIN_STRING_LENGTH, "run_time_limit_s": runner.RUN_TIME_LIMIT_S},
-        )
-        work = store.work_area(run_id)
-        (work / "firmware.bin").write_bytes(fw)
-        (work / "sbom.json").write_bytes(sb)
+        run_id, work = runner.prepare(firmware.filename, fw, sb)
         runner.start(run_id, work)
     except BaseException:
         runner.release()

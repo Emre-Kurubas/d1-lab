@@ -1,8 +1,10 @@
 # IoT Firmware Security Analysis Tool – MVP vertical slice
 
 SENG 491 – Group 03. The tool of our SDD (`SENG491_Group03_SDD_v1.2`), built along the plan of
-`MVP_Uygulama_Mimarisi_v0.1`. This folder started as the running skeleton; it now runs the
-whole target flow of the MVP (doc section 0.2) end to end, on a synthetic sample:
+the MVP architecture doc (now [`docs/mvp-architecture.md`](docs/mvp-architecture.md), v0.2). This
+folder started as the running skeleton; it now runs the whole target flow of the MVP (doc section
+0.2) end to end, from the UI or the command line, on a synthetic sample and on the real ESP-IDF
+lab firmware, and measures the result against an answer key:
 
 ```
  Browser (React)                     Backend (FastAPI, 127.0.0.1:8000)
@@ -16,8 +18,15 @@ whole target flow of the MVP (doc section 0.2) end to end, on a synthetic sample
                                                  sbom_component, cve_finding
 ```
 
-Not in it yet (later milestones of the plan): the real ESP-IDF test firmware and answer key (M1),
-the evaluator with precision / recall (M4) and reveal.
+```
+ Command line (separate):  python -m app.cli analyze lab-fw.bin --sbom lab-fw.cdx.json      (M2)
+                           python -m evaluator.evaluate --key answer_key.v1.json --runs 2 3 4
+                           ─► TP / FP / FN, precision / recall ─► evaluation_result table  (M4)
+ Lab firmware:             firmware/lab-fw, built with ESP-IDF v5.5.6 in Docker            (M1)
+```
+
+Not in it: *reveal* (showing a secret's value), the first item of the doc's cut list. The AI
+assistant / agent features are SENG 492.
 
 ## What it does
 
@@ -150,6 +159,42 @@ curl http://127.0.0.1:8000/api/runs/1
 The interactive API description is at <http://127.0.0.1:8000/docs>; the contract between UI and
 backend is [`docs/api-contract.md`](docs/api-contract.md).
 
+## Measure: lab firmware, command line, evaluator
+
+The measurement of the MVP (doc M1, M2, M4), on an ESP32 image we build ourselves with planted,
+made-up secrets and old libraries. Building it needs Docker only; see
+[`firmware/lab-fw/README.md`](firmware/lab-fw/README.md).
+
+```bash
+# 1. build the image, its SBOM and the answer key (from running-skeleton/)
+docker run --rm -v "$PWD:/project" -w /project/firmware/lab-fw -e BUILD_DIR=/tmp/build \
+    espressif/idf:v5.5.6 bash build.sh
+
+# 2. analyse it three times, without the UI (the runs also show up in the UI)
+cd backend
+python -m app.cli analyze ../firmware/lab-fw/dist/lab-fw.bin --sbom ../firmware/lab-fw/dist/lab-fw.cdx.json
+
+# 3. measure the runs against the answer key, with the run ids step 2 printed
+python -m evaluator.evaluate --key evaluator/keys/answer_key.v1.json --runs 2 3 4 \
+    --adjudications ../firmware/lab-fw/adjudications.v1.json
+```
+
+`app.cli` exits with 0 for *Completed*, 1 for any other outcome, 2 for a rejection (invalid input,
+or an analysis already running; nothing is created). It and the server see each other's run
+through the database, so there is still only one analysis at a time.
+
+The evaluator imports nothing from `app/` and the answer key never reaches the pipeline
+(FR-MEA-003). It matches secrets by fingerprint, so it runs on the machine that made the runs
+(`data/fingerprint.key`). It prints, and stores in `evaluation_result`, per run: TP / FP / FN,
+precision and recall combined and per detector, the negative control, CVE recall, and whether the
+completed runs are true repeats (same image, SBOM, tool versions, rule set, settings, CVE data).
+A finding that is not in the key and has no verdict in the adjudications file is *not evaluated*:
+precision is then shown as a range, never as a number that hides it. A detector whose step did
+not succeed is *not evaluated*, never 0.
+
+Measured result (three completed runs, identical): all 3 secrets found, 0 false alarms, the
+certificate (N1) not reported, CVE recall 5 / 5; each detector alone found 2 of the 3.
+
 ## Tests
 
 The stored outcomes of older runs are kept. The current outcome rules apply to new analyses.
@@ -164,8 +209,12 @@ pass on a machine without the tools. They check the detector adapters, locating 
 image, merging, CVE statuses, the outcome rules, `202` / `409` / `422` / `404`, that a missing
 tool is a failed step and not zero findings, that no secret value reaches the API or the
 database, that a run interrupted by a crash is closed as `failed: interrupted`, and that the API
-answer has the same keys as the UI's mock. Where the three tools are installed, one more test
-runs them end to end on the demo sample.
+answer has the same keys as the UI's mock. They also check the command line (stores a run,
+rejections create nothing, a server run is left alone, Ctrl+C closes the run as interrupted), the
+evaluator (scores, the negative control, verdicts, not-evaluated detectors, repeat check, no value
+in its output or table), that its fingerprint copy equals the pipeline's, that it imports nothing
+from `app/`, and that Grype is told to stay offline and accept an older database. Where the three
+tools are installed, one more test runs them end to end on the demo sample.
 
 ## Where things are
 
@@ -181,18 +230,27 @@ runs them end to end on the demo sample.
 | `backend/app/cve.py` | Module 5: SBOM → Grype → component statuses and CVEs |
 | `backend/app/store.py` | Run Store: SQLite tables of doc section 4.4; adds missing columns to an old `runs.db` |
 | `backend/app/tools.py` | finds the tools (`tools/bin`, then `PATH`) and runs them within the time limit |
+| `backend/app/cli.py` | Module 2: `python -m app.cli analyze`, the same analysis without the UI |
+| `backend/evaluator/` | Module 6: answer key vs. stored runs → `evaluation_result`; imports nothing from `app/` |
+| `firmware/lab-fw/` | the ESP-IDF lab firmware, its planted items, expected CVEs and verdicts (M1) |
 | `samples/` | generator of the fake ESP32 image, demo SBOM |
 | `tools/versions.lock`, `scripts/` | pinned tool versions, install and check scripts |
+| `docs/mvp-architecture.md` | the MVP architecture doc, v0.2 |
 
 ## Notes for the team (measured while building this)
 
 - **TruffleHog drops private keys it cannot parse.** Random base64 between PEM headers is found
-  by Gitleaks and our rule, not by TruffleHog. The planted S2 must be a well-formed key (the
-  generator makes one in pure Python; for M1, `openssl genrsa` in `gen_secrets.py` will do).
+  by Gitleaks and our rule, not by TruffleHog. The planted S2 must be a well-formed key; the lab
+  firmware's `gen_secrets.py` builds one in pure Python from a seed (OpenSSL cannot be seeded).
 - **CPEs decide whether Grype finds a CVE.** NVD lists cJSON as `cpe:2.3:a:davegamble:cjson`
   (not `cjson_project`) and Mbed TLS 3.x as `cpe:2.3:a:trustedfirmware:mbed_tls` (not `arm`).
-  With other vendor names CVE-2019-11834 and CVE-2023-43615 are not matched. The `sbom.yml`
-  files of M1 should use the names of the demo SBOM.
+  With other vendor names CVE-2019-11834 and CVE-2023-43615 are not matched.
+- **Grype refuses a CVE database older than 5 days** unless told otherwise. The tool never updates
+  it during a run, so every analysis failed at CVE matching 5 days after the last
+  `grype db update`. Fixed with `GRYPE_DB_VALIDATE_AGE=false`; the run's `cve_snapshot` shows how
+  old the data is. Update it with `grype db update` before a measurement anyway.
+- **An SBOM lists only what is linked.** The lab firmware does not use Mbed TLS, so
+  `esp-idf-sbom --rem-unused` leaves it out, and the doc's v0.1 mbedtls CVE was replaced.
 - Both Gitleaks and TruffleHog count text lines from 1, like our source map.
 
 ## Screenshots

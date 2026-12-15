@@ -106,8 +106,11 @@ def db():
         con.close()
 
 
-def init() -> None:
-    """Create the tables, and close runs left in progress by a crash as failed (NFR-AVL-001)."""
+def init(close_interrupted: bool = True) -> None:
+    """Create the tables, and close runs left in progress by a crash as failed (NFR-AVL-001).
+
+    The command line passes close_interrupted=False: the server may be running a run right now.
+    """
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with db() as con:
         con.executescript(SCHEMA)
@@ -115,13 +118,28 @@ def init() -> None:
         for col in _RUN_COLUMNS_ADDED:
             if col not in have:
                 con.execute(f"ALTER TABLE run ADD COLUMN {col} TEXT")
-        stale = [r["id"] for r in con.execute("SELECT id FROM run WHERE state = 'in_progress'")]
-        for run_id in stale:
-            con.execute("UPDATE step SET status = 'failed', error_reason = 'interrupted' "
-                        "WHERE run_id = ? AND status = 'running'", (run_id,))
-            con.execute("UPDATE step SET status = 'not_run' WHERE run_id = ? AND status = 'pending'", (run_id,))
-            con.execute("UPDATE run SET state = 'finished', outcome = 'failed', outcome_reason = 'interrupted', "
-                        "finished_at = ? WHERE id = ?", (now(), run_id))
+        if close_interrupted:
+            for run_id in runs_in_progress(con):
+                mark_interrupted(run_id, con)
+
+
+def runs_in_progress(con: sqlite3.Connection | None = None) -> list[int]:
+    if con is None:
+        with db() as c:
+            return runs_in_progress(c)
+    return [r["id"] for r in con.execute("SELECT id FROM run WHERE state = 'in_progress' ORDER BY id")]
+
+
+def mark_interrupted(run_id: int, con: sqlite3.Connection | None = None) -> None:
+    """Close a run that stopped mid-way: the running step failed, steps not started did not run."""
+    if con is None:
+        with db() as c:
+            return mark_interrupted(run_id, c)
+    con.execute("UPDATE step SET status = 'failed', error_reason = 'interrupted' "
+                "WHERE run_id = ? AND status = 'running'", (run_id,))
+    con.execute("UPDATE step SET status = 'not_run' WHERE run_id = ? AND status = 'pending'", (run_id,))
+    con.execute("UPDATE run SET state = 'finished', outcome = 'failed', outcome_reason = 'interrupted', "
+                "finished_at = ? WHERE id = ?", (now(), run_id))
 
 
 def work_area(run_id: int) -> Path:

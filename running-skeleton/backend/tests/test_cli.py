@@ -1,0 +1,74 @@
+"""Command line (app.cli): the same analysis as the API, stored the same way; a rejection creates nothing."""
+import pytest
+
+from app import cli, pipeline, store
+from conftest import CERT, PASSWORD, PEM, firmware
+
+SBOM = b'{"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}'
+
+
+@pytest.fixture(autouse=True)
+def tables():
+    store.init()
+
+
+def files(tmp_path, fw: bytes | None = None):
+    f, s = tmp_path / "lab-fw.bin", tmp_path / "lab-fw.cdx.json"
+    f.write_bytes(fw if fw is not None else firmware('{"wifi_ssid":"LabNet","wifi_pass":"' + PASSWORD + '"}', PEM, CERT))
+    s.write_bytes(SBOM)
+    return str(f), str(s)
+
+
+def run_ids() -> set[int]:
+    return {r["id"] for r in store.list_runs()}
+
+
+def test_analyze_stores_a_run_and_prints_each_step(no_tools, tmp_path, capsys):
+    before = run_ids()
+    f, s = files(tmp_path)
+    code = cli.main(["analyze", f, "--sbom", s])
+    out = capsys.readouterr().out
+    (new,) = run_ids() - before
+    run = store.get_run(new)
+    assert code == 1                      # the tools are missing: not "completed"
+    assert run["outcome"] == "completed_with_partial_results"
+    assert sorted(x["category"] for x in run["secrets"]) == ["password", "private_key"]
+    assert f"{'custom_scanner':<16} {'succeeded':<11} 2 hits" in out
+    assert f"{'gitleaks':<16} {'failed':<11} gitleaks is not installed" in out
+    assert f"run {new}: completed_with_partial_results" in out
+    assert PASSWORD not in out
+
+
+def test_invalid_input_is_rejected_and_creates_no_run(tmp_path, capsys):
+    before = run_ids()
+    f, s = files(tmp_path, fw=b"MZ not firmware")
+    assert cli.main(["analyze", f, "--sbom", s]) == 2
+    assert "Rejected: the file is not a supported ESP32 image." in capsys.readouterr().err
+    assert cli.main(["analyze", str(tmp_path / "missing.bin"), "--sbom", s]) == 2
+    assert run_ids() == before
+
+
+def test_refuses_while_another_run_is_in_progress_and_leaves_that_run_alone(tmp_path, capsys):
+    other = store.create_run("server", "x.bin", "0" * 64, "0" * 64, ["extraction"], {})
+    try:
+        before = run_ids()
+        f, s = files(tmp_path)
+        assert cli.main(["analyze", f, "--sbom", s]) == 2
+        assert f"already running (run {other})" in capsys.readouterr().err
+        assert run_ids() == before
+        assert store.get_run(other)["state"] == "in_progress"   # not closed as "interrupted"
+    finally:
+        store.finish_run(other, "failed", "test cleanup")
+
+
+def test_ctrl_c_closes_the_run_as_interrupted(tmp_path, monkeypatch):
+    def stop(*_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(pipeline, "run_analysis", stop)
+    f, s = files(tmp_path)
+    with pytest.raises(KeyboardInterrupt):
+        cli.main(["analyze", f, "--sbom", s])
+    run = store.list_runs()[0]
+    assert (run["state"], run["outcome"], run["outcome_reason"]) == ("finished", "failed", "interrupted")
+    assert {step["status"] for step in run["steps"]} == {"not_run"}

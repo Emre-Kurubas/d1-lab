@@ -43,11 +43,6 @@ def wait_finished(c, run_id: int, timeout: float = 60) -> dict:
     raise AssertionError("run did not finish")
 
 
-@pytest.fixture
-def no_tools(monkeypatch):
-    monkeypatch.setattr(tools, "find", lambda _name: None)
-
-
 def test_rejected_input_creates_no_run():
     with client() as c:
         before = len(c.get("/api/runs").json())
@@ -89,6 +84,7 @@ def test_only_finished_runs_can_be_deleted():
 def test_delete_removes_selected_results_and_never_reuses_its_id(no_tools):
     with client() as c:
         other = store.create_run("other", "other.bin", "c", "d", ["extraction"], {})
+        store.finish_run(other, "completed")   # a run in progress would make the POST below 409
         other_file = store.work_area(other) / "other.bin"
         other_file.write_bytes(b"keep")
         run_id = post(c).json()["run_id"]
@@ -105,7 +101,7 @@ def test_delete_removes_selected_results_and_never_reuses_its_id(no_tools):
         assert c.get(f"/api/runs/{run_id}").status_code == 404
         assert c.get(f"/api/runs/{run_id}/export").status_code == 404
         assert not work.exists()
-        assert c.get(f"/api/runs/{other}").json()["state"] == "in_progress"
+        assert c.get(f"/api/runs/{other}").status_code == 200
         assert other_file.read_bytes() == b"keep"
         with store.db() as con:
             for table in ("step", "secret_finding", "sbom_component", "cve_finding"):
@@ -114,7 +110,6 @@ def test_delete_removes_selected_results_and_never_reuses_its_id(no_tools):
             assert con.execute("SELECT 1 FROM deleted_run WHERE id = ?", (run_id,)).fetchone() is not None
         following = store.create_run("following", "next.bin", "a", "b", ["extraction"], {})
         assert following > run_id
-        store.finish_run(other, "failed", "interrupted")
         store.finish_run(following, "failed", "interrupted")
 
 
@@ -388,6 +383,20 @@ def test_post_from_another_site_is_refused_and_creates_no_run():
         r = post(c, headers={"Origin": "http://evil.example"})
         assert r.status_code == 403
         assert len(c.get("/api/runs").json()) == before
+
+
+def test_run_started_from_the_command_line_makes_post_409_and_creates_nothing():
+    with client() as c:                     # start-up closes runs left in progress: create it after
+        cli_run = store.create_run("cli", "lab-fw.bin", "0" * 64, "0" * 64, ["extraction"], {})
+        try:
+            before = len(c.get("/api/runs").json())
+            r = post(c)
+            assert r.status_code == 409
+            assert len(c.get("/api/runs").json()) == before
+        finally:
+            store.finish_run(cli_run, "failed", "test cleanup")
+        assert post(c).status_code == 202   # the slot was given back
+        wait_finished(c, max(r["id"] for r in c.get("/api/runs").json()))
 
 
 # --- contract: the UI's mock and the real answer have the same keys ---------------------------

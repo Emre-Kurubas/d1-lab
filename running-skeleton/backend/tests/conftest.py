@@ -5,7 +5,17 @@ from pathlib import Path
 
 os.environ["FWSEC_DATA_DIR"] = tempfile.mkdtemp(prefix="fwsec-test-")
 
+import pytest  # noqa: E402 - the data folder must be set before the app is imported
+
+from app import tools  # noqa: E402
+
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def no_tools(monkeypatch):
+    """As on a machine without Gitleaks, TruffleHog and Grype."""
+    monkeypatch.setattr(tools, "find", lambda _name: None)
 
 # key-shaped test values are built at run time, so no file in the repository looks like a secret
 PEM_KIND = "RSA " + "PRIVATE KEY"

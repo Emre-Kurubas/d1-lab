@@ -1,0 +1,78 @@
+"""Command line (doc M2): analyse one firmware image without the UI, with the same code as the API.
+
+    python -m app.cli analyze lab-fw.bin --sbom lab-fw.cdx.json
+
+The run is stored like one started from the UI, so the Results screen and the evaluator see it.
+Exit code: 0 = completed, 1 = finished with any other outcome, 2 = rejected (invalid input, or
+another analysis is running). A rejected request creates no run.
+"""
+import argparse
+import sys
+import time
+from pathlib import Path
+
+from . import pipeline, runner, store
+from .validation import Rejected, validate
+
+_UNIT = {"extraction": "lines", "custom_scanner": "hits", "gitleaks": "hits", "trufflehog": "hits",
+         "assembly": "findings", "cve_matching": "CVE matches"}
+
+
+def analyze(firmware: Path, sbom: Path) -> int:
+    store.init(close_interrupted=False)    # the server may be running a run right now: leave it alone
+    try:
+        fw, sb = firmware.read_bytes(), sbom.read_bytes()
+    except OSError as exc:
+        print(f"Rejected: cannot read {exc.filename}. No run was created.", file=sys.stderr)
+        return 2
+    try:
+        validate(fw, sb)
+    except Rejected as exc:
+        print(f"Rejected: {exc} No run was created.", file=sys.stderr)
+        return 2
+    busy = store.runs_in_progress()
+    if busy:
+        print(f"An analysis is already running (run {busy[0]}). No run was created.", file=sys.stderr)
+        return 2
+
+    run_id, work = runner.prepare(firmware.name, fw, sb)
+    print(f"run {run_id}: analysing {firmware.name} ...", flush=True)
+    try:
+        pipeline.run_analysis(run_id, work, time.monotonic() + runner.RUN_TIME_LIMIT_S)
+    except BaseException:   # Ctrl+C or a bug: never leave the run in progress
+        store.mark_interrupted(run_id)
+        raise
+    run = store.get_run(run_id)
+    print(summary(run))
+    return 0 if run["outcome"] == "completed" else 1
+
+
+def summary(run: dict) -> str:
+    lines = [f"run {run['id']}: {run['outcome']}" + (f" ({run['outcome_reason']})" if run["outcome_reason"] else "")]
+    not_evaluated = sum(c["check_status"] == "not_evaluated" for c in run["components"])
+    for s in run["steps"]:
+        if s["status"] == "succeeded":
+            detail = f"{s['finding_count']} {_UNIT.get(s['name'], '')}".rstrip()
+            if s["name"] == "cve_matching" and not_evaluated:
+                detail += f", {not_evaluated} component{'s' if not_evaluated != 1 else ''} not evaluated"
+        else:
+            detail = s["error_reason"] or ""
+        lines.append(f"  {s['name']:<16} {s['status']:<11} {detail}".rstrip())
+    categories = ", ".join(s["category"] for s in run["secrets"]) or "none"
+    lines.append(f"secrets: {len(run['secrets'])} ({categories}) | CVEs: {len(run['cves'])}")
+    lines.append(f"open it at http://127.0.0.1:8000 or GET /api/runs/{run['id']}")
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("analyze", help="analyse a firmware image and its SBOM, store the run")
+    p.add_argument("firmware", type=Path, help="ESP32 application image (.bin)")
+    p.add_argument("--sbom", type=Path, required=True, help="CycloneDX JSON SBOM of the image")
+    args = parser.parse_args(argv)
+    return analyze(args.firmware, args.sbom)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
