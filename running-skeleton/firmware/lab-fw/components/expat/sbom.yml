@@ -1,0 +1,7 @@
+name: libexpat
+version: 2.4.3
+description: Stream-oriented XML parser library written in C
+url: https://github.com/libexpat/libexpat/releases/download/R_2_4_3/expat-2.4.3.tar.gz
+cpe: cpe:2.3:a:libexpat_project:libexpat:{}:*:*:*:*:*:*:*
+supplier: 'Organization: libexpat project <https://libexpat.github.io>'
+license: MIT

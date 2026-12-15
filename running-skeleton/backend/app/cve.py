@@ -12,7 +12,11 @@ from . import tools
 from .tools import StepFailed
 
 VERSION_ARGS = ["version"]
-OFFLINE = {"GRYPE_DB_AUTO_UPDATE": "false", "GRYPE_CHECK_FOR_APP_UPDATE": "false"}
+# GRYPE_DB_VALIDATE_AGE: by default Grype refuses a database built more than 5 days ago. The tool
+# never updates the database during a run, so without this every analysis would fail 5 days after
+# the last `grype db update`. How old the data is stays visible: its build date is the run's
+# cve_snapshot.
+OFFLINE = {"GRYPE_DB_AUTO_UPDATE": "false", "GRYPE_CHECK_FOR_APP_UPDATE": "false", "GRYPE_DB_VALIDATE_AGE": "false"}
 
 
 @dataclass

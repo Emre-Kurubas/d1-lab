@@ -40,3 +40,11 @@ def test_matched_and_no_known_cve_components():
 
 def test_ghsa_match_is_recorded_under_its_cve_id():
     assert "CVE-2099-0001" in components()["zlib"].cves
+
+
+def test_grype_never_goes_online_and_accepts_an_older_database():
+    from app.cve import OFFLINE
+    # without GRYPE_DB_VALIDATE_AGE=false Grype refuses a database built more than 5 days ago,
+    # and every analysis would fail 5 days after the last `grype db update`
+    assert OFFLINE == {"GRYPE_DB_AUTO_UPDATE": "false", "GRYPE_CHECK_FOR_APP_UPDATE": "false",
+                       "GRYPE_DB_VALIDATE_AGE": "false"}

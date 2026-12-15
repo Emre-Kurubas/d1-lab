@@ -1,0 +1,7 @@
+name: zlib
+version: 1.2.12
+description: General purpose data compression library
+url: https://zlib.net/fossils/zlib-1.2.12.tar.gz
+cpe: cpe:2.3:a:zlib:zlib:{}:*:*:*:*:*:*:*
+supplier: 'Organization: zlib <https://zlib.net>'
+license: Zlib

@@ -1,0 +1,6 @@
+{
+  "note": "Verdicts on findings that are not in the answer key, by where they start in this image (no values). The evaluator lists every finding that needs one. A verdict is a person's decision: give your name in 'by'. Example: {\"byte_start\": 60210, \"byte_end\": 60250, \"verdict\": \"not_secret\", \"by\": \"<name>\", \"note\": \"ESP-IDF version string\"}",
+  "answer_key_version": "1.0",
+  "firmware_sha256": "da6a18544db5ecea882fbc55db3b4748a33a3a7747b284bcba5f962a2df648a6",
+  "adjudications": []
+}
