@@ -9,7 +9,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import runner, store
+from . import runner, store, text_view
 from .validation import Rejected, validate
 
 UI_DIR = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -69,6 +69,17 @@ def export_run(run_id: int) -> Response:
             "Cache-Control": "no-store",
         },
     )
+
+
+@app.get("/api/runs/{run_id}/text")
+def get_run_text(run_id: int) -> dict:
+    """The extracted text of a finished run, every found secret masked (app/text_view.py).
+    409 with the reason when it cannot be sent safely."""
+    run = get_run(run_id)
+    try:
+        return text_view.build(run, store.read_extracted_text(run_id))
+    except text_view.NotShown as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
 @app.delete("/api/runs/{run_id}", status_code=204)

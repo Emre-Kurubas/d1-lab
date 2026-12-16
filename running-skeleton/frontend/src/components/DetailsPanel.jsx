@@ -4,14 +4,14 @@ import { CATEGORY, MASK, STEP_LABEL, bytesRange } from '../labels.js'
 export default function DetailsPanel({ secret, index, detectorView }) {
   if (!secret) {
     return (
-      <section className="card">
+      <section className="card" id="finding-details" tabIndex={-1}>
         <h2>Finding details</h2>
         <p className="muted">Choose “Details” on a finding.</p>
       </section>
     )
   }
   return (
-    <section className="card">
+    <section className="card" id="finding-details" tabIndex={-1}>
       <h2>{detectorView ? 'Combined finding' : 'Finding'} {index + 1} · {CATEGORY[secret.category] ?? secret.category}</h2>
       <dl className="facts">
         <dt>Value</dt>

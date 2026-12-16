@@ -3,6 +3,7 @@
 import runFinished from './mocks/run-finished.json'
 import exportMetadata from './mocks/run-export.json'
 import runRunning from './mocks/run-running.json'
+import runText from './mocks/run-text.json'
 import runsList from './mocks/runs-list.json'
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === '1'
@@ -64,6 +65,23 @@ export function getRun(id) {
     return later({ ...run, id: Number(id) })
   }
   return request(`/api/runs/${id}`)
+}
+
+/** The extracted text of a finished run, every found secret masked; ApiError 409 says why it is not sent. */
+export function getRunText(id) {
+  if (USE_MOCK) {
+    if (deletedMockRuns.has(id)) return Promise.reject(new ApiError(404, 'No such run.'))
+    if (id === runFinished.id && (mockPolls[id] ?? 0) <= 2) {
+      return Promise.reject(new ApiError(409, 'The analysis is still running.'))
+    }
+    const steps = runsList.find((item) => item.id === id)?.steps ?? runFinished.steps
+    if (steps.find((step) => step.name === 'extraction')?.status !== 'succeeded') {
+      return Promise.reject(new ApiError(409, 'There is no extracted text: extraction did not succeed.'))
+    }
+    if (id !== runFinished.id) return later({ run_id: id, line_count: 1, lines: runText.lines.slice(0, 1) })
+    return later(runText)
+  }
+  return request(`/api/runs/${id}/text`)
 }
 
 /** A JSON download for a finished run. */

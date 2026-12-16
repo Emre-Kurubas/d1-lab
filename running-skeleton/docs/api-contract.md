@@ -15,6 +15,7 @@ changes something from a page of another site, gets `403`.
 | `GET /api/runs` | Stored runs, newest first | `200` short list (below), no findings |
 | `POST /api/runs` (multipart: `firmware`, `sbom`) | Validates the files, starts the run in the background | `202 {"run_id": 7}` · `422` a file was rejected · `409` another analysis is running |
 | `GET /api/runs/{id}` | Everything about one run | `200` run (below) · `404` |
+| `GET /api/runs/{id}/text` | The extracted text of a finished run, every found secret masked | `200` text (below) · `404` no such run · `409` not sent, `detail` says why |
 | `GET /api/runs/{id}/export` | Download a stored, finished run as JSON | `200` file · `404` no such run · `409` still running |
 | `DELETE /api/runs/{id}` | Remove a finished run, its findings and its retained work files | `204` deleted · `404` no such run · `409` still running · `500` file cleanup failed |
 
@@ -88,10 +89,40 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
 | `components[].check_status` | `matched`, `no_known_cve`, `not_evaluated` (with `reason`) |
 | `cves[].location_status` | Physical location of the component in the firmware image. Stage 1 leaves it `not_established`. The match still refers to the SBOM component via `component_id`. This image location does not affect the run outcome. |
 
+## `GET /api/runs/{id}/text`
+
+The lines of the Extraction step (`text.txt`) with their byte ranges, for the step details panel.
+The text contains the secret values, so the server masks every found value before it sends a line:
+it reads the value at each located hit and masks it **wherever it appears** in the text. That also
+covers a hit of the same finding without a location of its own (same fingerprint, same value) and
+a copy of the value no detector reported. A masked part carries only its finding id: no text, no
+length, no fingerprint. See `frontend/src/mocks/run-text.json`.
+
+```jsonc
+{
+  "run_id": 7,
+  "line_count": 55,
+  "lines": [
+    {"line": 8, "byte_start": 7203, "byte_end": 7256,
+     "segments": [
+       {"text": "{\"wifi_ssid\":\"LabNet\",\"wifi_pass\":\"", "finding_id": null},
+       {"text": null, "finding_id": 1},                  // masked: the value of finding 1
+       {"text": "\"}", "finding_id": null}
+     ]}
+  ]
+}
+```
+
+Nothing is sent (fail closed), with `409` and the reason in `detail`, when the run is still in
+progress, extraction or assembly did not succeed (so found values are not known), a finding has no
+location at all (so its value cannot be found in the text), or the stored text no longer matches
+its source map. Text that is not a found value is sent as it was extracted.
+
 ## What is never in an answer
 
 No secret value, no fingerprint and no raw tool output. They are not in the database either
 (the fingerprint is, but it is not sent). The UI draws the value with a fixed-width mask, `••••••••`.
+The extracted text is sent only with every found value masked (above).
 
 ## JSON export
 

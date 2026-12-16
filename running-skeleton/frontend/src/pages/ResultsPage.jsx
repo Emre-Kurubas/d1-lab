@@ -7,8 +7,12 @@ import OutcomeBadge from '../components/OutcomeBadge.jsx'
 import RunDetailsPanel from '../components/RunDetailsPanel.jsx'
 import SecretsTable from '../components/SecretsTable.jsx'
 import StepList from '../components/StepList.jsx'
+import StepDetails from '../components/steps/StepDetails.jsx'
 import { useRunPolling } from '../hooks/useRunPolling.js'
+import { useRunText } from '../hooks/useRunText.js'
 import { SECRET_DETECTORS, STEP_LABEL, fmtTime, resultAvailability, runLabel } from '../labels.js'
+
+const TEXT_STEPS = ['extraction', ...SECRET_DETECTORS]
 
 export default function ResultsPage({ runId, onBack }) {
   const { run, error } = useRunPolling(runId)
@@ -17,6 +21,9 @@ export default function ResultsPage({ runId, onBack }) {
   const [action, setAction] = useState(null)
   const [actionError, setActionError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [stepName, setStepName] = useState(null)
+  // the extracted text is asked for once, when a step that shows it is opened on a finished run
+  const textState = useRunText(runId, run?.state === 'finished' && TEXT_STEPS.includes(stepName))
 
   // show the first finding's details once the results are in
   useEffect(() => {
@@ -43,6 +50,24 @@ export default function ResultsPage({ runId, onBack }) {
   const notOk = run.steps.filter((step) => step.status !== 'succeeded')
   const unlocated = run.secrets.filter((finding) => finding.location_status === 'not_established').length
   const index = run.secrets.findIndex((s) => s.id === selectedId)
+  const openStep = run.steps.find((step) => step.name === stepName)
+
+  // "Details": the panel is under the CVE list, often off screen. Bring it into view and mark it,
+  // so the click has a visible effect; focus moves there too, for keyboard and screen reader users.
+  function showFinding(id) {
+    setSelectedId(id)
+    requestAnimationFrame(() => {
+      const panel = document.getElementById('finding-details')
+      if (!panel) return
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      panel.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'nearest' })
+      panel.focus({ preventScroll: true })
+      if (!still) {
+        panel.animate([{ boxShadow: '0 0 0 3px rgb(61 123 224 / 0.6)' }, { boxShadow: '0 0 0 3px rgb(61 123 224 / 0)' }],
+          { duration: 1400, easing: 'ease-out' })
+      }
+    })
+  }
 
   async function downloadRun() {
     setActionError('')
@@ -110,7 +135,8 @@ export default function ResultsPage({ runId, onBack }) {
           </section>
         )}
         {!finished && <p className="muted small">Export and delete are available when the analysis has finished.</p>}
-        <StepList steps={run.steps} />
+        <StepList steps={run.steps} selected={stepName} onSelect={setStepName} />
+        {openStep && <StepDetails run={run} step={openStep} textState={textState} onClose={() => setStepName(null)} />}
         {finished && run.outcome !== 'completed' && (
           <p className="warning" role="status">
             {notOk.length > 0 && (
@@ -141,10 +167,10 @@ export default function ResultsPage({ runId, onBack }) {
         </div>
         {detector ? (
           <DetectorReports detector={detector} step={run.steps.find((step) => step.name === detector)}
-            savedSecrets={savedSecrets} secrets={run.secrets} selectedId={selectedId} onSelect={setSelectedId} />
+            savedSecrets={savedSecrets} secrets={run.secrets} selectedId={selectedId} onSelect={showFinding} />
         ) : finished && !savedSecrets
           ? <p className="muted">{checkedSecrets ? 'Secret results are unavailable.' : 'Secrets were not checked.'}</p>
-          : <SecretsTable secrets={run.secrets} selectedId={selectedId} onSelect={setSelectedId} finished={finished} />}
+          : <SecretsTable secrets={run.secrets} selectedId={selectedId} onSelect={showFinding} finished={finished} />}
       </section>
 
       <section className="card">
