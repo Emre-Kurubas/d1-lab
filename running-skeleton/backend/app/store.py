@@ -12,6 +12,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import extraction
+
 DATA_DIR = Path(os.environ.get("FWSEC_DATA_DIR", Path(__file__).resolve().parents[1] / "data"))
 DB_PATH = DATA_DIR / "runs.db"
 
@@ -146,6 +148,18 @@ def work_area(run_id: int) -> Path:
     path = DATA_DIR / "runs" / str(run_id)
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def read_extracted_text(run_id: int) -> tuple[list[str], list[tuple[int, int]]] | None:
+    """text.txt and its source map from the run's work area; None if they are not there.
+    The text holds secret values: only text_view may pass it on, masked."""
+    work = DATA_DIR / "runs" / str(run_id)
+    try:
+        lines = (work / "text.txt").read_text(encoding="ascii").split("\n")
+        source_map = extraction.read_source_map(work)
+    except FileNotFoundError:
+        return None
+    return lines, source_map
 
 
 class RunNotFound(Exception):

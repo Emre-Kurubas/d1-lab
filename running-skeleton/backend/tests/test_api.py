@@ -18,6 +18,7 @@ from conftest import CERT, PASSWORD, PEM, TOKEN, firmware
 ROOT = Path(__file__).resolve().parents[2]
 MOCK = ROOT / "frontend" / "src" / "mocks" / "run-finished.json"
 EXPORT_MOCK = MOCK.with_name("run-export.json")
+TEXT_MOCK = MOCK.with_name("run-text.json")
 SBOM = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
     {"bom-ref": "zlib", "name": "zlib", "version": "1.2.12", "cpe": "cpe:2.3:a:zlib:zlib:1.2.12:*:*:*:*:*:*:*"},
     {"bom-ref": "lwip", "name": "lwip", "purl": "pkg:generic/lwip"}]}).encode()
@@ -399,6 +400,103 @@ def test_run_started_from_the_command_line_makes_post_409_and_creates_nothing():
         wait_finished(c, max(r["id"] for r in c.get("/api/runs").json()))
 
 
+# --- extracted text: sent only with every found secret masked ---------------------------------
+
+def report_token(monkeypatch):
+    """Gitleaks is not installed in these tests: let it report the token, so every planted value is found."""
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "gitleaks", lambda *_: [make_hit("gitleaks", "github-pat", TOKEN, 6)])
+
+
+def shown(line: dict) -> str:
+    return "".join("•" if seg["text"] is None else seg["text"] for seg in line["segments"])
+
+
+def test_text_shows_the_extracted_lines_with_every_found_secret_masked(no_tools, monkeypatch):
+    report_token(monkeypatch)
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+        res = c.get(f"/api/runs/{run['id']}/text")
+    assert res.status_code == 200
+    text = res.json()
+    assert text["run_id"] == run["id"]
+    assert text["line_count"] == len(text["lines"]) == 9
+    for value in (PASSWORD, TOKEN, *PEM.splitlines(), "TestPass", TOKEN[4:16]):
+        assert value not in res.text
+    lines = [shown(line) for line in text["lines"]]
+    assert lines[0] == '{"wifi_ssid":"LabNet","wifi_pass":"•"}'
+    assert lines[1:5] == ["•"] * 4                       # the whole PEM block, headers included
+    assert lines[5] == "Authorization: Bearer •"
+    assert lines[6:] == CERT.splitlines()                 # a certificate is not a secret: shown as extracted
+    masked = {seg["finding_id"] for line in text["lines"] for seg in line["segments"] if seg["text"] is None}
+    assert masked == {secret["id"] for secret in run["secrets"]}
+    assert [line["line"] for line in text["lines"]] == list(range(1, 10))
+    for line in text["lines"]:                            # line n is bytes [start, end) of the image
+        if all(seg["text"] is not None for seg in line["segments"]):
+            assert FIRMWARE[line["byte_start"]:line["byte_end"]].decode() == shown(line)
+
+
+def test_text_masks_a_found_value_wherever_it_appears(no_tools, monkeypatch):
+    # the value also sits in a line no rule matches, and Gitleaks reports it quoted, as it is not in
+    # the text: that hit has no location, but its finding has one, and the value is masked everywhere
+    quoted = "'" + PASSWORD + "'"     # same fingerprint: quotes are stripped before hashing
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "gitleaks", lambda *_: [make_hit("gitleaks", "generic", quoted, 1)])
+    fw = firmware("backup " + PASSWORD, '{"wifi_pass":"' + PASSWORD + '"}')
+    with client() as c:
+        run = wait_finished(c, post(c, fw=fw).json()["run_id"])
+        res = c.get(f"/api/runs/{run['id']}/text")
+    hits = run["secrets"][0]["hits"]
+    assert sorted(h["byte_start"] is None for h in hits) == [False, True]
+    assert res.status_code == 200
+    assert PASSWORD not in res.text and "TestPass" not in res.text
+    assert [shown(line) for line in res.json()["lines"]] == ["backup •", '{"wifi_pass":"•"}']
+
+
+def test_text_is_not_sent_when_a_found_secret_has_no_location(no_tools, monkeypatch):
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "gitleaks", lambda *_: [make_hit("gitleaks", "test-rule", None, 1)])
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+        res = c.get(f"/api/runs/{run['id']}/text")
+    assert res.status_code == 409
+    assert res.json()["detail"] == ("The text is not shown: 1 secret finding has no location in the image, "
+                                    "so its value could not be masked.")
+    assert PASSWORD not in res.text
+
+
+def test_text_is_not_sent_when_no_secret_check_finished(no_tools, monkeypatch):
+    def fail(*_args):
+        raise tools.StepFailed("custom scanner failed")
+
+    monkeypatch.setitem(pipeline._DETECTOR_SCAN, "custom_scanner", fail)
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+        res = c.get(f"/api/runs/{run['id']}/text")
+    assert {s["name"]: s["status"] for s in run["steps"]}["assembly"] == "not_run"
+    assert res.status_code == 409
+    assert res.json()["detail"] == ("The text is not shown: the secret check did not finish, "
+                                    "so found values could not be masked.")
+    assert PASSWORD not in res.text
+
+
+def test_text_is_not_sent_without_extraction_or_while_running(no_tools, monkeypatch):
+    def fail(*_args):
+        raise tools.StepFailed("text extraction failed")
+
+    monkeypatch.setattr(extraction, "extract_text", fail)
+    with client() as c:
+        assert c.get("/api/runs/999999/text").status_code == 404
+        run = wait_finished(c, post(c).json()["run_id"])
+        res = c.get(f"/api/runs/{run['id']}/text")
+        assert res.status_code == 409
+        assert res.json()["detail"] == "There is no extracted text: extraction did not succeed."
+        run_id = store.create_run("running", "x.bin", "a", "b", ["extraction"], {})
+        try:
+            res = c.get(f"/api/runs/{run_id}/text")
+            assert res.status_code == 409
+            assert res.json()["detail"] == "The analysis is still running."
+        finally:
+            store.finish_run(run_id, "failed", "interrupted")
+
+
 # --- contract: the UI's mock and the real answer have the same keys ---------------------------
 
 def keys(value, path="$"):
@@ -424,6 +522,17 @@ def test_run_answer_matches_the_ui_contract(no_tools):
         metadata = json.loads(EXPORT_MOCK.read_text(encoding="utf-8"))
         export = c.get(f"/api/runs/{run['id']}/export").json()
         assert keys(export) == keys({**metadata, "run": mock})
+
+
+def test_text_answer_matches_the_ui_contract(no_tools, monkeypatch):
+    report_token(monkeypatch)
+    mock = json.loads(TEXT_MOCK.read_text(encoding="utf-8"))
+    with client() as c:
+        run = wait_finished(c, post(c).json()["run_id"])
+        text = c.get(f"/api/runs/{run['id']}/text").json()
+    assert keys(text) == keys(mock)
+    segments = [seg for line in mock["lines"] for seg in line["segments"]]
+    assert any(seg["text"] is None for seg in segments) and any(seg["text"] for seg in segments)
 
 
 # --- end to end with the real tools (skipped where they are not installed) -------------------

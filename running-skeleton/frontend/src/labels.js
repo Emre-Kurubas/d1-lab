@@ -14,6 +14,30 @@ export const STEP_LABEL = {
   cve_matching: 'CVE matching',
 }
 
+/** What each step does, in one or two sentences: shown in the step's (i) tooltip. */
+export const STEP_INFO = {
+  extraction: 'Pulls the readable text out of the firmware image and records where each line sits in the file.',
+  custom_scanner: 'Our own rules: PEM private keys, passwords in JSON configs and password=… lines. A hit is one report.',
+  gitleaks: 'The open-source secret scanner Gitleaks, run on the extracted text. A hit is one report.',
+  trufflehog: 'The open-source secret scanner TruffleHog, run on the extracted text. It never tries a key against a real service.',
+  assembly: 'Merges the scanners\' hits: one secret found by several scanners becomes one finding.',
+  cve_matching: 'Checks the library versions listed in the SBOM against an offline CVE database (Grype).',
+}
+
+/** How a step runs, for its detail panel (backend/app/detectors/*.py, cve.py). */
+export const STEP_COMMAND = {
+  gitleaks: 'gitleaks dir text.txt --report-format json',
+  trufflehog: 'trufflehog filesystem text.txt --json --no-verification --no-update',
+  cve_matching: 'grype sbom:sbom.json -o json (offline)',
+}
+
+/** The custom scanner's rules (rule set 0.2, backend/app/detectors/custom.py). */
+export const CUSTOM_RULES = {
+  'CS-PEM-01': 'PEM private key block, BEGIN to END line',
+  'CS-PWD-01': 'password in a JSON config, e.g. "wifi_pass": "…"',
+  'CS-PWD-02': 'password=… or pwd=… in key=value text',
+}
+
 export const CATEGORY = {
   private_key: 'Private key',
   api_key: 'API key',

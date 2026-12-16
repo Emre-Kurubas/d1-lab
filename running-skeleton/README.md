@@ -52,7 +52,11 @@ assistant / agent features are SENG 492.
 4. The Results screen lists the secrets (category, the detectors that found it, the byte range
    in the image), the CVEs per SBOM component, the components that could not be checked and why,
    and the details of a finding and of the run (hashes, tool versions, rule set, CVE data).
-5. Once the run finishes, **Export JSON** downloads the stored result as a versioned file. You can
+5. **Click a step** to see what it did in this run: the extracted text (searchable, every found
+   secret masked by the server), each detector's rules or command and its hits in their line of
+   text, how the hits were merged into findings, and the CVE result per SBOM component. The
+   **i** on a step says in one sentence what the step does.
+6. Once the run finishes, **Export JSON** downloads the stored result as a versioned file. You can
    export any finished outcome. The file excludes secret values, fingerprints and raw tool reports.
 
 **No secret value is stored or shown.** The database holds categories, byte ranges and a keyed
@@ -222,7 +226,9 @@ tools are installed, one more test runs them end to end on the demo sample.
 |---|---|
 | `frontend/src/pages/`, `components/` | Module 1 Web UI: Start and Results screens, detail panels |
 | `frontend/src/api.js`, `hooks/useRunPolling.js`, `mocks/` | the UI side of the API contract |
-| `backend/app/main.py` | Module 2 API: start, list, open, export and delete runs |
+| `backend/app/main.py` | Module 2 API: start, list, open, export and delete runs, the masked text |
+| `backend/app/text_view.py` | the extracted text for the step details, every found secret masked; fails closed |
+| `frontend/src/components/steps/` | the step details panel: extraction, detectors, assembly, CVE matching |
 | `backend/app/runner.py`, `pipeline.py`, `outcome.py` | Module 2: background run, one at a time, time limit, step order, outcome |
 | `backend/app/validation.py`, `extraction.py` | Module 3: input validation, text + source map |
 | `backend/app/detectors/` | Module 4: `Hit`, categories, fingerprint, locate; custom rules, Gitleaks, TruffleHog |
