@@ -1,5 +1,60 @@
 [
   {
+    "id": 8,
+    "name": "lab-fw",
+    "firmware_name": "lab-fw.bin",
+    "state": "finished",
+    "outcome": "completed_with_partial_results",
+    "outcome_reason": "steps did not succeed: cve_matching",
+    "started_at": "2026-12-23T09:14:05Z",
+    "finished_at": "2026-12-23T09:14:09Z",
+    "steps": [
+      {
+        "name": "extraction",
+        "status": "succeeded",
+        "finding_count": 55,
+        "error_reason": null
+      },
+      {
+        "name": "custom_scanner",
+        "status": "succeeded",
+        "finding_count": 2,
+        "error_reason": null
+      },
+      {
+        "name": "gitleaks",
+        "status": "succeeded",
+        "finding_count": 4,
+        "error_reason": null
+      },
+      {
+        "name": "trufflehog",
+        "status": "succeeded",
+        "finding_count": 2,
+        "error_reason": null
+      },
+      {
+        "name": "assembly",
+        "status": "succeeded",
+        "finding_count": 3,
+        "error_reason": null
+      },
+      {
+        "name": "cve_matching",
+        "status": "not_run",
+        "finding_count": null,
+        "error_reason": "SBOM mismatch: its CVEs belong to another firmware"
+      }
+    ],
+    "sbom_check": {
+      "status": "mismatch",
+      "basis": "hash",
+      "reason": "the SBOM was made for another image (SBOM: 5f1c0b2e9a47…, this image: cb9936f5897a…)"
+    },
+    "secret_count": 3,
+    "cve_count": 0
+  },
+  {
     "id": 7,
     "name": "lab-fw",
     "firmware_name": "lab-fw.bin",
@@ -46,6 +101,11 @@
         "error_reason": null
       }
     ],
+    "sbom_check": {
+      "status": "verified",
+      "basis": "hash",
+      "reason": "the SBOM names this image's SHA-256"
+    },
     "secret_count": 3,
     "cve_count": 9
   },
@@ -96,6 +156,11 @@
         "error_reason": null
       }
     ],
+    "sbom_check": {
+      "status": "verified",
+      "basis": "hash",
+      "reason": "the SBOM names this image's SHA-256"
+    },
     "secret_count": 0,
     "cve_count": 0
   },
@@ -146,6 +211,11 @@
         "error_reason": null
       }
     ],
+    "sbom_check": {
+      "status": "unverified",
+      "basis": "none",
+      "reason": "the SBOM names no SHA-256 for the image; the image has no ESP-IDF app description to compare"
+    },
     "secret_count": 0,
     "cve_count": 0
   }

@@ -48,9 +48,9 @@ The first run pulls the image (a few GB) and takes a few minutes. `build.sh` doe
    SBOM of what is linked into the image.
 5. `finalize_answer_key.py`: checks that every planted item is visible in the text the tool
    extracts (printable runs of 6+ characters), that the SBOM holds the components of
-   `expected_cves.json`, then writes the image's and SBOM's SHA-256, the CVEs and N1's byte range
-   into the answer key, and copies the pair to `dist/` with `SHA256SUMS`. It prints byte ranges,
-   never a value.
+   `expected_cves.json`, then writes the image's SHA-256 into the SBOM, the image's and the final
+   SBOM's SHA-256, the CVEs and N1's byte range into the answer key, and puts the pair in `dist/`
+   with `SHA256SUMS`. It prints byte ranges, never a value.
 
 Without Docker, run `bash build.sh` in an ESP-IDF v5.5.6 shell.
 
@@ -61,8 +61,14 @@ to a GitHub Release or the team drive (not to the repository) and compare with t
 
 ```
 da6a18544db5ecea882fbc55db3b4748a33a3a7747b284bcba5f962a2df648a6  lab-fw.bin
-85a3d361929a097a10b43e44aba6047c97e7ba16f0907e6431122dd2d45beccd  lab-fw.cdx.json
+54bc892dae1a88e73715f798637680dcdbb308fbfd94aaabf4d2f79db7530a01  lab-fw.cdx.json   (built 23.12.2026)
 ```
+
+- **The SBOM names the image.** `finalize_answer_key.py` writes the image's SHA-256 into the
+  SBOM (`metadata.component.hashes`) before it takes the SBOM's own SHA-256 for the answer key
+  and `SHA256SUMS`. The tool then shows *SBOM matches firmware*. An SBOM built before this
+  (e.g. `85a3d361…`) has no such hash: the tool shows *SBOM not verified*, since name and
+  version alone cannot tell two builds apart.
 
 - **The image is reproducible.** `CONFIG_APP_REPRODUCIBLE_BUILD` and a fixed `PROJECT_VER`: two
   builds from scratch gave the same `lab-fw.bin`, byte for byte.

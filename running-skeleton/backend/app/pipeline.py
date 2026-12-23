@@ -119,7 +119,14 @@ def run_analysis(run_id: int, work: Path, deadline: float) -> None:
         store.set_run_provenance(run_id, cve_snapshot=snapshot)
         return sum(len(c.cves) for c in components), versions.get("grype")
 
-    run.step("cve_matching", do_cve)
+    # A mismatched SBOM describes another image: its CVEs are not attributed to this one, and the
+    # step says why instead of showing zero CVEs. The run's sbom_check holds the details.
+    check = store.get_sbom_check(run_id)
+    if check and check["status"] == "mismatch":
+        store.set_step(run_id, "cve_matching", "not_run",
+                       error_reason="SBOM mismatch: its CVEs belong to another firmware")
+    else:
+        run.step("cve_matching", do_cve)
 
     outcome, reason = decide_outcome(store.get_steps(run_id), unlocated)
     store.finish_run(run_id, outcome, reason)

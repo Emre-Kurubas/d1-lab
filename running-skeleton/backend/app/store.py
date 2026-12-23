@@ -32,7 +32,10 @@ CREATE TABLE IF NOT EXISTS run (
     rule_set_version TEXT,
     cve_snapshot     TEXT,
     tool_versions    TEXT,              -- JSON: {"gitleaks": "8.21.2", ...}
-    step_settings    TEXT               -- JSON: {"min_string_length": 6, "run_time_limit_s": 600}
+    step_settings    TEXT,              -- JSON: {"min_string_length": 6, "run_time_limit_s": 600}
+    sbom_check_status TEXT,             -- verified | mismatch | unverified (app/sbom_check.py); NULL: older run
+    sbom_check_basis  TEXT,             -- hash | identity | none
+    sbom_check_reason TEXT
 );
 CREATE TABLE IF NOT EXISTS deleted_run (
     id         INTEGER PRIMARY KEY,
@@ -83,7 +86,8 @@ CREATE TABLE IF NOT EXISTS cve_finding (
 );
 """
 # columns added after the skeleton: added to an existing runs.db on start, so it need not be deleted
-_RUN_COLUMNS_ADDED = ("rule_set_version", "cve_snapshot", "tool_versions", "step_settings")
+_RUN_COLUMNS_ADDED = ("rule_set_version", "cve_snapshot", "tool_versions", "step_settings",
+                      "sbom_check_status", "sbom_check_basis", "sbom_check_reason")
 
 
 def now() -> str:
@@ -198,13 +202,16 @@ def delete_run(run_id: int) -> None:
 
 
 def create_run(name: str, firmware_name: str, firmware_sha256: str, sbom_sha256: str, steps: list[str],
-               step_settings: dict) -> int:
+               step_settings: dict, sbom_check=None) -> int:
+    """sbom_check: an app.sbom_check.SbomCheck, or None (not checked)."""
+    check = (sbom_check.status, sbom_check.basis, sbom_check.reason) if sbom_check else (None, None, None)
     with db() as con:
         cur = con.execute(
-            "INSERT INTO run (id, name, state, firmware_name, firmware_sha256, sbom_sha256, started_at, step_settings) "
+            "INSERT INTO run (id, name, state, firmware_name, firmware_sha256, sbom_sha256, started_at, step_settings, "
+            "sbom_check_status, sbom_check_basis, sbom_check_reason) "
             "VALUES (MAX(COALESCE((SELECT MAX(id) FROM run), 0), "
-            "COALESCE((SELECT MAX(id) FROM deleted_run), 0)) + 1, ?, 'in_progress', ?, ?, ?, ?, ?)",
-            (name, firmware_name, firmware_sha256, sbom_sha256, now(), json.dumps(step_settings)))
+            "COALESCE((SELECT MAX(id) FROM deleted_run), 0)) + 1, ?, 'in_progress', ?, ?, ?, ?, ?, ?, ?, ?)",
+            (name, firmware_name, firmware_sha256, sbom_sha256, now(), json.dumps(step_settings), *check))
         run_id = cur.lastrowid
         con.executemany("INSERT INTO step (run_id, name, status) VALUES (?, ?, 'pending')",
                         [(run_id, s) for s in steps])
@@ -278,9 +285,24 @@ def _summary(row: sqlite3.Row, con) -> dict:
         "started_at": row["started_at"], "finished_at": row["finished_at"],
         "steps": [{k: s[k] for k in ("name", "status", "finding_count", "error_reason")}
                   for s in get_steps(run_id, con)],
+        "sbom_check": _sbom_check(row),
         "secret_count": con.execute("SELECT COUNT(*) FROM secret_finding WHERE run_id = ?", (run_id,)).fetchone()[0],
         "cve_count": con.execute("SELECT COUNT(*) FROM cve_finding WHERE run_id = ?", (run_id,)).fetchone()[0],
     }
+
+
+def _sbom_check(row: sqlite3.Row) -> dict | None:
+    """The firmware-SBOM check of the run; None for a run made before the check existed."""
+    if row["sbom_check_status"] is None:
+        return None
+    return {"status": row["sbom_check_status"], "basis": row["sbom_check_basis"], "reason": row["sbom_check_reason"]}
+
+
+def get_sbom_check(run_id: int) -> dict | None:
+    with db() as con:
+        row = con.execute("SELECT sbom_check_status, sbom_check_basis, sbom_check_reason FROM run WHERE id = ?",
+                          (run_id,)).fetchone()
+    return _sbom_check(row) if row else None
 
 
 def list_runs() -> list[dict]:

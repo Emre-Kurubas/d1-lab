@@ -83,7 +83,7 @@ export default function StartPage({ onOpen }) {
                     <td>{fmtTime(run.started_at)}</td>
                     <td><OutcomeBadge run={run} /></td>
                     <td>{finished ? secretCount : '…'}</td>
-                    <td>{finished ? (checkedCves ? run.cve_count : 'Not checked') : '…'}</td>
+                    <td>{finished ? (checkedCves ? run.cve_count : run.sbom_check?.status === 'mismatch' ? 'Not checked (SBOM mismatch)' : 'Not checked') : '…'}</td>
                     <td><button className="link" onClick={() => onOpen(run.id)}>Open</button></td>
                   </tr>
                 )

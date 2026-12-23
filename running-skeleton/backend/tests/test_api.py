@@ -1,5 +1,7 @@
 ﻿"""API tests: background runs, 202 / 409 / 422 / 404, no secret value anywhere, and the contract."""
+import hashlib
 import json
+import sqlite3
 import subprocess
 import sys
 import time
@@ -13,7 +15,7 @@ from app import cve, extraction, pipeline, runner, store, tools
 from app.cve import Component
 from app.detectors.common import make_hit
 from app.main import app
-from conftest import CERT, PASSWORD, PEM, TOKEN, firmware
+from conftest import CERT, PASSWORD, PEM, TOKEN, cyclonedx, esp_image, firmware
 
 ROOT = Path(__file__).resolve().parents[2]
 MOCK = ROOT / "frontend" / "src" / "mocks" / "run-finished.json"
@@ -535,6 +537,93 @@ def test_text_answer_matches_the_ui_contract(no_tools, monkeypatch):
     assert any(seg["text"] is None for seg in segments) and any(seg["text"] for seg in segments)
 
 
+# --- firmware-SBOM check (app/sbom_check.py) ---------------------------------------------------
+
+def fake_cve_match(monkeypatch) -> list:
+    """cve.match without Grype; returns the list of calls, to see whether CVE matching ran."""
+    calls = []
+
+    def match(*args):
+        calls.append(args)
+        return [Component("zlib", "1.2.12", "zlib", "matched", None, ["CVE-2022-37434"])], "synthetic snapshot"
+
+    monkeypatch.setattr(cve, "match", match)
+    return calls
+
+
+def test_sbom_of_another_image_keeps_the_secrets_and_attributes_no_cve(no_tools, monkeypatch):
+    calls = fake_cve_match(monkeypatch)
+    other = hashlib.sha256(b"another image").hexdigest()
+    sbom = json.dumps(cyclonedx(image_sha256=other)).encode()
+    with client() as c:
+        r = post(c, sbom=sbom)
+        assert r.status_code == 202                       # a mismatch is not a rejection
+        run = wait_finished(c, r.json()["run_id"])
+        listed = next(item for item in c.get("/api/runs").json() if item["id"] == run["id"])
+        export = c.get(f"/api/runs/{run['id']}/export").json()
+    steps = {step["name"]: step for step in run["steps"]}
+    assert (run["sbom_check"]["status"], run["sbom_check"]["basis"]) == ("mismatch", "hash")
+    assert calls == []
+    assert steps["cve_matching"]["status"] == "not_run"
+    assert steps["cve_matching"]["finding_count"] is None          # not checked, never "0 CVEs"
+    assert steps["cve_matching"]["error_reason"] == "SBOM mismatch: its CVEs belong to another firmware"
+    assert run["sbom_check"]["reason"].startswith("the SBOM was made for another image")
+    assert run["components"] == [] and run["cves"] == []
+    assert sorted(s["category"] for s in run["secrets"]) == ["password", "private_key"]
+    assert run["outcome"] == "completed_with_partial_results"
+    assert listed["sbom_check"]["status"] == "mismatch" and listed["cve_count"] == 0
+    assert export["run"]["sbom_check"] == run["sbom_check"]
+
+
+def test_different_project_without_a_hash_also_stops_cve_matching(no_tools, monkeypatch):
+    calls = fake_cve_match(monkeypatch)
+    fw = esp_image("lab-fw", "1.0.0", "v5.5.6", '{"wifi_ssid":"LabNet","wifi_pass":"' + PASSWORD + '"}')
+    sbom = json.dumps(cyclonedx(name="project-smart-plug", bom_ref="PROJECT-smart-plug")).encode()
+    with client() as c:
+        run = wait_finished(c, post(c, fw=fw, sbom=sbom).json()["run_id"])
+    steps = {step["name"]: step for step in run["steps"]}
+    assert (run["sbom_check"]["status"], run["sbom_check"]["basis"]) == ("mismatch", "identity")
+    assert "project name differs (image: lab-fw, SBOM: smart-plug)" in run["sbom_check"]["reason"]
+    assert calls == [] and steps["cve_matching"]["status"] == "not_run" and run["cves"] == []
+    assert [s["category"] for s in run["secrets"]] == ["password"]
+
+
+@pytest.mark.parametrize("names_image, expected", [(True, "verified"), (False, "unverified")])
+def test_verified_and_unverified_pairs_keep_their_cves(no_tools, monkeypatch, names_image, expected):
+    fake_cve_match(monkeypatch)
+    sbom = json.dumps(cyclonedx(image_sha256=hashlib.sha256(FIRMWARE).hexdigest() if names_image else None,
+                                name=None, version=None, idf=None)).encode()
+    with client() as c:
+        run = wait_finished(c, post(c, sbom=sbom).json()["run_id"])
+    steps = {step["name"]: step for step in run["steps"]}
+    assert run["sbom_check"]["status"] == expected
+    assert steps["cve_matching"]["status"] == "succeeded"
+    assert [c["cve_id"] for c in run["cves"]] == ["CVE-2022-37434"]
+
+
+def test_a_run_stored_before_the_check_existed_has_no_check(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(store, "DB_PATH", tmp_path / "runs.db")
+    old_schema = "\n".join(line for line in store.SCHEMA.splitlines() if "sbom_check_" not in line)
+    old_schema = old_schema.replace("step_settings    TEXT,", "step_settings    TEXT")
+    with sqlite3.connect(store.DB_PATH) as con:
+        con.executescript(old_schema)
+        con.execute("INSERT INTO run (id, name, state, outcome, firmware_name, firmware_sha256, sbom_sha256, started_at) "
+                    "VALUES (1, 'old', 'finished', 'completed', 'old.bin', 'a', 'b', '2026-12-01T00:00:00Z')")
+    con.close()
+    store.init()
+    assert store.get_run(1)["sbom_check"] is None
+    assert store.list_runs()[0]["sbom_check"] is None
+
+
+def test_the_demo_sbom_names_the_generated_demo_image():
+    subprocess.run([sys.executable, str(ROOT / "samples" / "make_sample_firmware.py")], check=True, capture_output=True)
+    fw = (ROOT / "samples" / "demo-firmware.bin").read_bytes()
+    sbom = json.loads((ROOT / "samples" / "demo-sbom.cdx.json").read_text(encoding="utf-8"))
+    from app.sbom_check import check
+    assert check(fw, sbom, hashlib.sha256(fw).hexdigest()).status == "verified"
+
+
 # --- end to end with the real tools (skipped where they are not installed) -------------------
 
 needs_tools = pytest.mark.skipif(not all(tools.find(t) for t in ("gitleaks", "trufflehog", "grype")),
@@ -549,6 +638,7 @@ def test_end_to_end_with_real_tools_on_the_demo_sample():
     with client() as c:
         run = wait_finished(c, post(c, fw=fw, sbom=sbom).json()["run_id"], timeout=180)
     assert run["outcome"] == "completed", run["outcome_reason"]
+    assert run["sbom_check"]["status"] == "verified"
     found = sorted((s["category"], sorted(h["detector"] for h in s["hits"])) for s in run["secrets"])
     assert found == [
         ("api_key", ["gitleaks", "trufflehog"]),

@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from . import pipeline, runner, store
+from .outcome import DETECTORS
 from .validation import Rejected, validate
 
 _UNIT = {"extraction": "lines", "custom_scanner": "hits", "gitleaks": "hits", "trufflehog": "hits",
@@ -49,6 +50,9 @@ def analyze(firmware: Path, sbom: Path) -> int:
 
 def summary(run: dict) -> str:
     lines = [f"run {run['id']}: {run['outcome']}" + (f" ({run['outcome_reason']})" if run["outcome_reason"] else "")]
+    check = run.get("sbom_check")
+    lines.append(f"  sbom check       {check['status']:<11} {check['basis']}: {check['reason']}" if check
+                 else "  sbom check       not checked (older run)")
     not_evaluated = sum(c["check_status"] == "not_evaluated" for c in run["components"])
     for s in run["steps"]:
         if s["status"] == "succeeded":
@@ -58,8 +62,18 @@ def summary(run: dict) -> str:
         else:
             detail = s["error_reason"] or ""
         lines.append(f"  {s['name']:<16} {s['status']:<11} {detail}".rstrip())
-    categories = ", ".join(s["category"] for s in run["secrets"]) or "none"
-    lines.append(f"secrets: {len(run['secrets'])} ({categories}) | CVEs: {len(run['cves'])}")
+    # a step that did not succeed is "not checked", never zero (as on the Results screen)
+    status = {s["name"]: s["status"] for s in run["steps"]}
+    if status.get("assembly") == "succeeded":
+        categories = ", ".join(s["category"] for s in run["secrets"]) or "none"
+        secrets = f"{len(run['secrets'])} ({categories})"
+    else:
+        secrets = "unavailable" if any(status.get(d) == "succeeded" for d in DETECTORS) else "not checked"
+    if status.get("cve_matching") == "succeeded":
+        cves = str(len(run["cves"]))
+    else:
+        cves = "not checked (SBOM mismatch)" if check and check["status"] == "mismatch" else "not checked"
+    lines.append(f"secrets: {secrets} | CVEs: {cves}")
     lines.append(f"open it at http://127.0.0.1:8000 or GET /api/runs/{run['id']}")
     return "\n".join(lines)
 

@@ -5,12 +5,13 @@ The lock lives in this process, so uvicorn must run with a single worker (its de
 started from the command line (app.cli) is seen through the database: it is in progress there.
 """
 import hashlib
+import json
 import os
 import threading
 import time
 from pathlib import Path
 
-from . import pipeline, store
+from . import pipeline, sbom_check, store
 from .extraction import MIN_STRING_LENGTH
 from .outcome import STEPS
 
@@ -36,16 +37,18 @@ def release() -> None:
 
 
 def prepare(firmware_name: str | None, fw: bytes, sb: bytes) -> tuple[int, Path]:
-    """Create the run record (in progress, all steps pending) and its work area holding the two
-    input files. Call only after validation passed."""
+    """Create the run record (in progress, all steps pending, the firmware-SBOM check done) and its
+    work area holding the two input files. Call only after validation passed."""
     firmware_name = Path(firmware_name or "firmware.bin").name
+    firmware_sha256 = hashlib.sha256(fw).hexdigest()
     run_id = store.create_run(
         name=Path(firmware_name).stem[:80],
         firmware_name=firmware_name[:255],
-        firmware_sha256=hashlib.sha256(fw).hexdigest(),
+        firmware_sha256=firmware_sha256,
         sbom_sha256=hashlib.sha256(sb).hexdigest(),
         steps=STEPS,
         step_settings={"min_string_length": MIN_STRING_LENGTH, "run_time_limit_s": RUN_TIME_LIMIT_S},
+        sbom_check=sbom_check.check(fw, json.loads(sb), firmware_sha256),
     )
     work = store.work_area(run_id)
     (work / "firmware.bin").write_bytes(fw)
