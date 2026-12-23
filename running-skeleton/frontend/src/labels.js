@@ -13,7 +13,7 @@ export const SBOM_CHECK = {
   },
   mismatch: {
     badge: 'SBOM mismatch',
-    text: 'This SBOM belongs to another firmware, so its CVEs are not attributed to this one.',
+    text: 'This SBOM does not match this firmware, so its CVEs are not attributed to it.',
   },
   unverified: {
     badge: 'SBOM not verified',

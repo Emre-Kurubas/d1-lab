@@ -56,13 +56,13 @@ def test_without_a_hash_a_different_project_or_version_is_a_mismatch():  # R05
                         (cyclonedx(idf="5.4.1"), "ESP-IDF version")):
         result = check(IMAGE, sbom, SHA)
         assert (result.status, result.basis) == ("mismatch", "identity"), field
-        assert f"{field} differs" in result.reason
+        assert result.reason == f"the SBOM names no SHA-256 for the image; {field} differs"
 
 
 def test_a_non_esp_idf_project_name_is_compared_as_written():
     result = check(IMAGE, cyclonedx(name="esp32-app", bom_ref=None, version="0.3.1", idf=None), SHA)
     assert result.status == "mismatch"
-    assert "project name differs (image: lab-fw, SBOM: esp32-app)" in result.reason
+    assert result.reason.endswith("; project name differs; version differs")
 
 
 def test_fields_only_one_file_gives_or_gives_in_another_form_are_not_compared():

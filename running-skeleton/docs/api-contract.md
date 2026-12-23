@@ -91,7 +91,7 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
 | `sbom_check` | Whether the SBOM belongs to this firmware, decided when the run is created (`backend/app/sbom_check.py`). `null` for a run stored before the check existed. |
 | `sbom_check.status` | `verified`: the SBOM names this image's SHA-256 in `metadata.component.hashes`; this links the two files, not the correctness of the SBOM. `mismatch`: it names another SHA-256, or, without one, a project name, version or ESP-IDF version that both files give differs; then `cve_matching` is `not_run` (`"SBOM mismatch: …"`), no CVE is stored, and the outcome is *completed with partial results* at best. `unverified`: no usable SHA-256 and no difference; CVE matching runs, and its CVEs are the SBOM's. |
 | `sbom_check.basis` | `hash`, `identity` (the image's ESP-IDF app description against the SBOM) or `none` (nothing to compare) |
-| `sbom_check.reason` | One sentence for people, with SHA-256 values cut to 12 characters |
+| `sbom_check.reason` | One sentence for people. SHA-256 values are cut to 12 characters; of the identity it names only the fields that differ, never their values. |
 | `cves[].location_status` | Physical location of the component in the firmware image. Stage 1 leaves it `not_established`. The match still refers to the SBOM component via `component_id`. This image location does not affect the run outcome. |
 
 ## `GET /api/runs/{id}/text`

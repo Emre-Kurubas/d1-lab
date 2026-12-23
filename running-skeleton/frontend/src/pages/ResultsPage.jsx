@@ -179,7 +179,7 @@ export default function ResultsPage({ runId, onBack }) {
         <h2>Known vulnerabilities (CVE) {finished && checkedCves && <span className="count">{run.cves.length}</span>}</h2>
         {finished && !checkedCves
           ? run.sbom_check?.status === 'mismatch'
-            ? <p className="muted"><b>Not checked: SBOM mismatch.</b> The CVEs of this SBOM belong to another firmware.</p>
+            ? <p className="muted"><b>Not checked: SBOM mismatch.</b> This SBOM does not match this firmware, so its CVEs are not listed.</p>
             : <p className="muted">CVE matching was not completed.</p>
           : (
             <>

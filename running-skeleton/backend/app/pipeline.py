@@ -124,7 +124,7 @@ def run_analysis(run_id: int, work: Path, deadline: float) -> None:
     check = store.get_sbom_check(run_id)
     if check and check["status"] == "mismatch":
         store.set_step(run_id, "cve_matching", "not_run",
-                       error_reason="SBOM mismatch: its CVEs belong to another firmware")
+                       error_reason="SBOM mismatch: this SBOM does not match this firmware")
     else:
         run.step("cve_matching", do_cve)
 

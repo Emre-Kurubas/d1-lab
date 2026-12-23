@@ -10,6 +10,8 @@
                 files differ.
 
 A matching name and version never make a pair verified: two builds of one project share them.
+The identity comparison knows the naming of esp-idf-sbom only. An SBOM from another tool that spells
+the project name or version differently is reported as a mismatch.
 On a mismatch the pipeline does not attribute the SBOM's CVEs to the image (cve_matching does not
 run). The check never rejects a run: the secret analysis of the image is still worth having.
 """
@@ -120,7 +122,9 @@ def check(firmware: bytes, sbom: dict, firmware_sha256: str) -> SbomCheck:
     if image_idf and sbom_idf:
         pairs["ESP-IDF version"] = (image_idf, sbom_idf)
     compared = {k: v for k, v in pairs.items() if v[0] and v[1]}
-    differ = [f"{k} differs (image: {a}, SBOM: {b})" for k, (a, b) in compared.items() if a != b]
+    # name the fields only: the reason goes to the API, the export and the command line, and the
+    # values are free text from the two files
+    differ = [f"{k} differs" for k, (a, b) in compared.items() if a != b]
     if differ:
         return SbomCheck("mismatch", "identity", f"{no_hash}; " + "; ".join(differ))
     if compared:

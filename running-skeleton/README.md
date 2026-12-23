@@ -53,10 +53,13 @@ assistant / agent features are SENG 492.
    | Check | When | Then |
    |---|---|---|
    | **SBOM matches firmware** | the SBOM names this image's SHA-256 (`metadata.component.hashes`; our builds write it) | all steps run. This links the two files; it does not show that the SBOM's component list is complete or correct. |
-   | **SBOM mismatch** | it names another image's SHA-256, or, without one, a project name, version or ESP-IDF version that both files give differs | the secret steps run; **CVE matching does not** (*not run: SBOM mismatch*), so no CVE of another firmware is attributed to this one |
+   | **SBOM mismatch** | it names another image's SHA-256, or, without one, a project name, version or ESP-IDF version that both files give differs | the secret steps run; **CVE matching does not** (*not run: SBOM mismatch*), so the CVEs of an SBOM that does not match are not attributed to this firmware |
    | **SBOM not verified** | no usable SHA-256 and no difference: "could not verify", not "they differ" | all steps run; the CVE list says its CVEs are the SBOM's |
 
    A matching name and version never count as verified: two builds of one project share them.
+   The supported SBOM producer is **esp-idf-sbom**. Without a SHA-256, an SBOM from another tool
+   that spells the project name or version differently can be reported as a mismatch although it
+   belongs to the firmware.
 
 3. A step that did not succeed is shown as **failed with its reason, never as "0 findings"**.
    The run gets one outcome: *Completed*, *Completed with partial results*, *Failed* or

@@ -43,7 +43,7 @@
         "name": "cve_matching",
         "status": "not_run",
         "finding_count": null,
-        "error_reason": "SBOM mismatch: its CVEs belong to another firmware"
+        "error_reason": "SBOM mismatch: this SBOM does not match this firmware"
       }
     ],
     "sbom_check": {

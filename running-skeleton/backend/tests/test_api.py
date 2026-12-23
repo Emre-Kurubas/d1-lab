@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cve, extraction, pipeline, runner, store, tools
+from app import cli, cve, extraction, pipeline, runner, store, tools
 from app.cve import Component
 from app.detectors.common import make_hit
 from app.main import app
@@ -566,7 +566,7 @@ def test_sbom_of_another_image_keeps_the_secrets_and_attributes_no_cve(no_tools,
     assert calls == []
     assert steps["cve_matching"]["status"] == "not_run"
     assert steps["cve_matching"]["finding_count"] is None          # not checked, never "0 CVEs"
-    assert steps["cve_matching"]["error_reason"] == "SBOM mismatch: its CVEs belong to another firmware"
+    assert steps["cve_matching"]["error_reason"] == "SBOM mismatch: this SBOM does not match this firmware"
     assert run["sbom_check"]["reason"].startswith("the SBOM was made for another image")
     assert run["components"] == [] and run["cves"] == []
     assert sorted(s["category"] for s in run["secrets"]) == ["password", "private_key"]
@@ -583,9 +583,19 @@ def test_different_project_without_a_hash_also_stops_cve_matching(no_tools, monk
         run = wait_finished(c, post(c, fw=fw, sbom=sbom).json()["run_id"])
     steps = {step["name"]: step for step in run["steps"]}
     assert (run["sbom_check"]["status"], run["sbom_check"]["basis"]) == ("mismatch", "identity")
-    assert "project name differs (image: lab-fw, SBOM: smart-plug)" in run["sbom_check"]["reason"]
+    assert run["sbom_check"]["reason"].endswith("; project name differs")
     assert calls == [] and steps["cve_matching"]["status"] == "not_run" and run["cves"] == []
     assert [s["category"] for s in run["secrets"]] == ["password"]
+
+
+def test_identity_values_of_the_two_files_are_not_exported(no_tools):  # R07
+    fw = esp_image("image-name-marker", "image-version-marker", "v5.5.6")
+    sbom = json.dumps(cyclonedx(name="sbom-name-marker", bom_ref=None, version="sbom-version-marker", idf="5.4.1")).encode()
+    with client() as c:
+        run = wait_finished(c, post(c, fw=fw, sbom=sbom).json()["run_id"])
+        answers = [json.dumps(run), c.get("/api/runs").text, c.get(f"/api/runs/{run['id']}/export").text, cli.summary(run)]
+    assert run["sbom_check"]["reason"].endswith("; project name differs; version differs; ESP-IDF version differs")
+    assert not any("-marker" in answer for answer in answers)
 
 
 @pytest.mark.parametrize("names_image, expected", [(True, "verified"), (False, "unverified")])
