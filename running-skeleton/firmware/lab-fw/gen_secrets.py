@@ -1,6 +1,7 @@
 """Make the planted items of the lab firmware and the first version of the answer key.
 
-    python3 gen_secrets.py
+    python3 gen_secrets.py                    # scenario A: S1, S2, S3 and N1
+    python3 gen_secrets.py --variant clean    # scenario B: no secret, only N1
 
 Writes (none of them is in Git; all values are made up):
   main/config_default.json   S1 password inside an embedded JSON config
@@ -9,10 +10,15 @@ Writes (none of them is in Git; all values are made up):
   main/ca_cert.pem           N1 a valid public CA certificate: not a secret, reporting it is a false alarm
   ../../backend/evaluator/keys/answer_key.v1.json   the values; finalize_answer_key.py completes it
 
+The clean variant writes the same files with nothing secret in them: a config without a password,
+a sentence instead of the key, an empty token. N1 stays, byte for byte. Its key holds no secret
+and is answer_key.clean.v1.json.
+
 A fixed seed (491) gives the same values on every machine, so anyone can rebuild the same key.
 Pure Python, no packages: the RSA keys and the certificate are built here, not with OpenSSL,
 because OpenSSL cannot be seeded.
 """
+import argparse
 import base64
 import hashlib
 import json
@@ -24,7 +30,9 @@ SEED = 491
 MIN_LINE = 6     # the tool's text extraction skips shorter runs (strings -n 6)
 HERE = Path(__file__).resolve().parent
 MAIN = HERE / "main"
-KEY_PATH = HERE.parents[1] / "backend" / "evaluator" / "keys" / "answer_key.v1.json"
+KEYS = HERE.parents[1] / "backend" / "evaluator" / "keys"
+# variant -> answer key; finalize_answer_key.py reads the same table
+KEY_PATHS = {"planted": KEYS / "answer_key.v1.json", "clean": KEYS / "answer_key.clean.v1.json"}
 
 rng = random.Random(SEED)
 
@@ -169,8 +177,20 @@ def generate() -> dict:
             "config": config}
 
 
+def without_secrets(g: dict) -> dict:
+    """The clean variant: nothing secret in the three places, the same N1."""
+    config = {k: v for k, v in json.loads(g["config"]).items() if k != "wifi_pass"}
+    return {"config": json.dumps(config, separators=(",", ":")), "api_token": "",
+            "device_key": "No device key in this build. It is created on first start.\n", "ca_cert": g["ca_cert"]}
+
+
 def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--variant", choices=KEY_PATHS, default="planted")
+    variant = ap.parse_args().variant
     g = generate()
+    if variant == "clean":
+        g = without_secrets(g)
     MAIN.joinpath("config_default.json").write_text(g["config"], encoding="ascii", newline="\n")
     MAIN.joinpath("device_key.pem").write_text(g["device_key"], encoding="ascii", newline="\n")
     MAIN.joinpath("ca_cert.pem").write_text(g["ca_cert"], encoding="ascii", newline="\n")
@@ -179,11 +199,11 @@ def main() -> None:
         f'#define API_TOKEN "{g["api_token"]}"\n', encoding="ascii", newline="\n")
     key = {
         "version": "1.0",
-        "generator": f"firmware/lab-fw/gen_secrets.py, seed {SEED}",
+        "generator": f"firmware/lab-fw/gen_secrets.py, seed {SEED}" + (", clean" if variant == "clean" else ""),
         "firmware_sha256": None,       # finalize_answer_key.py fills these after the build
         "sbom_sha256": None,
         "text_fully_reviewed": False,  # unmatched findings are "not evaluated" unless adjudicated
-        "secrets": [
+        "secrets": [] if variant == "clean" else [
             {"key_id": "S1", "category": "password", "where": "main/config_default.json: wifi_pass",
              "value": g["wifi_pass"]},
             {"key_id": "S2", "category": "private_key", "where": "main/device_key.pem", "value": g["device_key"]},
@@ -197,9 +217,10 @@ def main() -> None:
         "cves": [],                    # from expected_cves.json, by finalize_answer_key.py
         "adjudications": [],
     }
-    KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    KEY_PATH.write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(f"wrote main/config_default.json, main/device_key.pem, main/secrets.h, main/ca_cert.pem and {KEY_PATH.name}")
+    key_path = KEY_PATHS[variant]
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    key_path.write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"wrote main/config_default.json, main/device_key.pem, main/secrets.h, main/ca_cert.pem and {key_path.name}")
 
 
 if __name__ == "__main__":

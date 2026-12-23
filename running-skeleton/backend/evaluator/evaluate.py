@@ -288,6 +288,9 @@ def _score_line(label: str, s: dict) -> str:
     if s["status"] != "evaluated":
         return f"{label:<21}not evaluated: {s['reason']}"
     found = ", ".join(s["found"]) or "none"
+    if s["tp"] + s["fn"] == 0:        # the key holds no secret: nothing to recall, only false alarms to count
+        return (f"{label:<21}FP {s['fp']}  not evaluated {s['not_evaluated']:<3}"
+                "recall not evaluated: no secret in the answer key")
     return (f"{label:<21}TP {s['tp']}  FP {s['fp']}  FN {s['fn']}  not evaluated {s['not_evaluated']:<3}"
             f"precision {_precision(s):<11} recall {_num(s['recall'])}   found {found}")
 

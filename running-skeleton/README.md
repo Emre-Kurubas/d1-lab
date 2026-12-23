@@ -219,6 +219,24 @@ not succeed is *not evaluated*, never 0.
 Measured result (three completed runs, identical): all 3 secrets found, 0 false alarms, the
 certificate (N1) not reported, CVE recall 5 / 5; each detector alone found 2 of the 3.
 
+### Scenarios
+
+`-e VARIANT=clean` in step 1 builds the same firmware without the planted secrets
+(`dist/lab-fw-clean.*`, answer key `answer_key.clean.v1.json`). With it, the two questions "does the
+tool raise false alarms?" and "does it notice an SBOM of another build?" can be measured:
+
+| | Firmware | SBOM | SBOM check | Secrets | CVE matches |
+|---|---|---|---|---|---|
+| A | `lab-fw.bin` | `lab-fw.cdx.json` | matches | 3 of 3, 0 false alarms | 70 |
+| B | `lab-fw-clean.bin` | `lab-fw-clean.cdx.json` | matches | 0, 0 false alarms | 70 |
+| E1 | `lab-fw.bin` | `demo-sbom.cdx.json` | mismatch | 3 | not checked (76 wrong ones before the check) |
+| E2 | `lab-fw.bin` | `lab-fw-clean.cdx.json` | mismatch | 3 | not checked |
+
+Measured on 2026-12-23 (Gitleaks 8.21.2, TruffleHog 3.88.0, Grype 0.122.1, CVE data of 2026-12-23).
+A and B have the same libraries, so the same CVEs. In E2 both files say `lab-fw 1.0.0`: only the
+image's SHA-256 tells the builds apart. The check does not compare libraries, so it also refuses an
+SBOM of another build that happens to list the same ones.
+
 ## Tests
 
 The stored outcomes of older runs are kept. The current outcome rules apply to new analyses.

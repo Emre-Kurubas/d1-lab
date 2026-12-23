@@ -1,16 +1,18 @@
 """After the build: check the planted items in the image and bind the answer key to it.
 
-    python3 finalize_answer_key.py --bin build/lab-fw.bin --sbom build/lab-fw.cdx.json
+    python3 finalize_answer_key.py --bin build/lab-fw.bin --sbom build/lab-fw.cdx.json [--variant clean]
 
 1. The image is an ESP32 application image (first byte 0xE9).
 2. Every planted secret is visible to the tool: its lines appear, whole, in the text that the
    tool's extraction (printable runs of 6 or more, like `strings -n 6`) gets from the image.
+   In the clean variant it is the reverse: none of them may be anywhere in the image.
 3. The negative control N1 is found too; its byte range goes into the key.
 4. The SBOM is CycloneDX and holds every component of expected_cves.json, with a CPE or purl.
 5. The SBOM gets the image's SHA-256 in metadata.component.hashes, so the tool can check that the
    two files belong together (backend/app/sbom_check.py).
 6. The key gets the SHA-256 of image and SBOM, taken from the final files, and the expected CVEs.
    Image and stamped SBOM go to dist/ with a SHA256SUMS file: the pair to publish and to measure with.
+   The clean variant's pair is lab-fw-clean.*, next to the other one.
 Nothing here prints a secret value.
 """
 import argparse
@@ -21,10 +23,12 @@ import shutil
 import sys
 from pathlib import Path
 
+from gen_secrets import KEY_PATHS, generate
+
 HERE = Path(__file__).resolve().parent
-KEY_PATH = HERE.parents[1] / "backend" / "evaluator" / "keys" / "answer_key.v1.json"
 EXPECTED_CVES = HERE / "expected_cves.json"
 DIST = HERE / "dist"
+NAMES = {"planted": "lab-fw", "clean": "lab-fw-clean"}     # file names in dist/
 # the same rule as backend/app/extraction.py
 PRINTABLE = re.compile(rb"[\x20-\x7e\t]{6,}")
 
@@ -53,9 +57,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bin", type=Path, required=True)
     ap.add_argument("--sbom", type=Path, required=True)
+    ap.add_argument("--variant", choices=KEY_PATHS, default="planted")
     args = ap.parse_args()
 
-    key = json.loads(KEY_PATH.read_text(encoding="utf-8"))
+    key_path, name = KEY_PATHS[args.variant], NAMES[args.variant]
+    key = json.loads(key_path.read_text(encoding="utf-8"))
     image, sbom_raw = args.bin.read_bytes(), args.sbom.read_bytes()
     if not image or image[0] != 0xE9:
         fail(f"{args.bin} is not an ESP32 application image (first byte is not 0xE9)")
@@ -67,6 +73,13 @@ def main() -> None:
         if where is None:
             fail(f"{s['key_id']} ({s['category']}) is not visible in the image's text: check gen_secrets.py and main.c")
         report.append(f"  {s['key_id']} {s['category']:<12} bytes {where[0]}–{where[1]}")
+    if args.variant == "clean":
+        planted = generate()
+        for item in ("wifi_pass", "device_key", "api_token"):
+            lines = [x for x in planted[item].strip().split("\n") if not x.startswith("-----")]
+            if any(x.encode("ascii") in image for x in lines):
+                fail(f"the clean image holds the planted {item}: build it again from an empty BUILD_DIR")
+        report.append("  no planted secret is in the image")
     cert = (HERE / "main" / "ca_cert.pem").read_text(encoding="ascii")
     for nc in key["negative_controls"]:
         where = locate(cert, runs)
@@ -101,20 +114,21 @@ def main() -> None:
     sbom_raw = (json.dumps(sbom, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     key["sbom_sha256"] = hashlib.sha256(sbom_raw).hexdigest()
     key["cves"] = [{k: c[k] for k in ("component", "version", "cve_id")} for c in expected]
-    KEY_PATH.write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8", newline="\n")
+    key_path.write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     DIST.mkdir(exist_ok=True)
-    if args.bin.resolve() != (DIST / "lab-fw.bin").resolve():    # finalizing dist/ itself again is fine
-        shutil.copyfile(args.bin, DIST / "lab-fw.bin")
-    (DIST / "lab-fw.cdx.json").write_bytes(sbom_raw)
-    (DIST / "SHA256SUMS").write_text(f"{key['firmware_sha256']}  lab-fw.bin\n{key['sbom_sha256']}  lab-fw.cdx.json\n",
-                                     encoding="ascii", newline="\n")
+    if args.bin.resolve() != (DIST / f"{name}.bin").resolve():    # finalizing dist/ itself again is fine
+        shutil.copyfile(args.bin, DIST / f"{name}.bin")
+    (DIST / f"{name}.cdx.json").write_bytes(sbom_raw)
+    built = [DIST / f"{n}{ext}" for n in NAMES.values() for ext in (".bin", ".cdx.json")]
+    (DIST / "SHA256SUMS").write_text("".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n"
+                                             for f in built if f.is_file()), encoding="ascii", newline="\n")
     print("planted items, as the tool will see them:")
     print("\n".join(report))
     print(f"SBOM: {len(components)} components; the {len(expected)} expected CVEs' components are in it")
-    print(f"lab-fw.bin       {key['firmware_sha256']}  ({len(image)} bytes)")
-    print(f"lab-fw.cdx.json  {key['sbom_sha256']}  (names the image's SHA-256)")
-    print(f"wrote dist/ and {KEY_PATH.relative_to(HERE.parents[1])}")
+    print(f"{name + '.bin':<22}{key['firmware_sha256']}  ({len(image)} bytes)")
+    print(f"{name + '.cdx.json':<22}{key['sbom_sha256']}  (names the image's SHA-256)")
+    print(f"wrote dist/ and {key_path.relative_to(HERE.parents[1])}")
 
 
 if __name__ == "__main__":

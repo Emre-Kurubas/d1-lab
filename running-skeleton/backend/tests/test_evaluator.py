@@ -123,6 +123,15 @@ def test_when_the_whole_text_was_reviewed_every_unmatched_finding_is_a_false_ala
     assert (s["fp"], s["not_evaluated"]) == (2, 0)
 
 
+def test_a_key_without_secrets_counts_false_alarms_and_leaves_recall_not_evaluated(tmp_path):
+    result = evaluate(tmp_path, [make_run()], secrets=[], text_fully_reviewed=True)
+    s = result["results"][0]["secrets"]
+    assert (s["tp"], s["fn"], s["recall"], s["missed"]) == (0, 0, None, [])
+    assert s["fp"] == 5 and s["precision_max"] == 0            # every stored finding is a false alarm here
+    text = ev.render(result)
+    assert "FP 5" in text and "recall not evaluated: no secret in the answer key" in text
+
+
 def test_a_detector_that_did_not_succeed_is_not_evaluated_never_zero(tmp_path):
     run_id = make_run(outcome="completed_with_partial_results", not_succeeded=("trufflehog", "cve_matching"))
     result = evaluate(tmp_path, [run_id])
