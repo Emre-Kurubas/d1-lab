@@ -54,6 +54,17 @@ The first run pulls the image (a few GB) and takes a few minutes. `build.sh` doe
 
 Without Docker, run `bash build.sh` in an ESP-IDF v5.5.6 shell.
 
+### The clean variant (scenario B)
+
+Add `-e VARIANT=clean` to the command. The firmware is the same (code, libraries, project name and
+version), but `gen_secrets.py` writes nothing secret into it: the config has no `wifi_pass`,
+`device_key.pem` holds a sentence, the token is empty. N1 stays. The tool should report no
+secret in it. `finalize_answer_key.py` checks that none of the planted values is in the image. The
+pair is `dist/lab-fw-clean.bin` and `dist/lab-fw-clean.cdx.json`, the key
+`answer_key.clean.v1.json`; the files of the other variant are kept.
+
+`main/` holds the planted files of the last variant built; `build.sh` writes them again each time.
+
 ## The published pair
 
 Measure with **`dist/lab-fw.bin` and `dist/lab-fw.cdx.json`**, and keep that pair: upload both
@@ -62,13 +73,15 @@ to a GitHub Release or the team drive (not to the repository) and compare with t
 ```
 da6a18544db5ecea882fbc55db3b4748a33a3a7747b284bcba5f962a2df648a6  lab-fw.bin
 54bc892dae1a88e73715f798637680dcdbb308fbfd94aaabf4d2f79db7530a01  lab-fw.cdx.json   (built 23.12.2026)
+36f63d5bf53a418cb60d2fc42e74cc7182098422bd4eea5095c7de515daefa1b  lab-fw-clean.bin
+17fe80320831f3d5a5eb8dfce326c35cc5c7dc427934482504c0802647687b39  lab-fw-clean.cdx.json   (built 23.12.2026)
 ```
 
 - **The SBOM names the image.** `finalize_answer_key.py` writes the image's SHA-256 into the
   SBOM (`metadata.component.hashes`) before it takes the SBOM's own SHA-256 for the answer key
-  and `SHA256SUMS`. The tool then shows *SBOM matches firmware*. An SBOM built before this
-  (e.g. `85a3d361…`) has no such hash: the tool shows *SBOM not verified*, since name and
-  version alone cannot tell two builds apart.
+  and `SHA256SUMS`. The tool then shows *SBOM matches firmware*. The script refuses an SBOM that
+  already names another image. An SBOM built before this (e.g. `85a3d361…`) has no such hash: the
+  tool shows *SBOM not verified*, since name and version alone cannot tell two builds apart.
 
 - **The image is reproducible.** `CONFIG_APP_REPRODUCIBLE_BUILD` and a fixed `PROJECT_VER`: two
   builds from scratch gave the same `lab-fw.bin`, byte for byte.
@@ -102,6 +115,11 @@ three completed runs with identical results:
 
 N1 was not reported (correct). CVE recall: 5 / 5, among 66 matches. No finding outside the key,
 so `adjudications.v1.json` is empty and precision is a number, not a range.
+
+The clean variant, measured on 2026-12-23 (CVE data of that day), three completed runs with identical
+results: no finding from any detector, N1 not reported, CVE recall 5 / 5 among 70 matches. Recall for
+secrets is *not evaluated*, because its key holds none. Use `--key evaluator/keys/answer_key.clean.v1.json`,
+without `--adjudications`: that file is bound to `lab-fw.bin`.
 
 `adjudications.v1.json` holds verdicts on findings that are not in the key, by byte range, never
 by value. It is in Git and reviewed like code: a verdict is a person's decision, so it carries a
