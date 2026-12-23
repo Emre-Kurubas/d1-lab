@@ -229,7 +229,7 @@ tool raise false alarms?" and "does it notice an SBOM of another build?" can be 
 |---|---|---|---|---|---|
 | A | `lab-fw.bin` | `lab-fw.cdx.json` | matches | 3 of 3, 0 false alarms | 70 |
 | B | `lab-fw-clean.bin` | `lab-fw-clean.cdx.json` | matches | 0, 0 false alarms | 70 |
-| E1 | `lab-fw.bin` | `demo-sbom.cdx.json` | mismatch | 3 | not checked (76 wrong ones before the check) |
+| E1 | `lab-fw.bin` | `demo-sbom.cdx.json` | mismatch | 3 | not checked (before the check: 76 matches attributed using the wrong SBOM) |
 | E2 | `lab-fw.bin` | `lab-fw-clean.cdx.json` | mismatch | 3 | not checked |
 
 Measured on 2026-12-23 (Gitleaks 8.21.2, TruffleHog 3.88.0, Grype 0.122.1, CVE data of 2026-12-23).

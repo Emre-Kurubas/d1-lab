@@ -9,7 +9,8 @@
 3. The negative control N1 is found too; its byte range goes into the key.
 4. The SBOM is CycloneDX and holds every component of expected_cves.json, with a CPE or purl.
 5. The SBOM gets the image's SHA-256 in metadata.component.hashes, so the tool can check that the
-   two files belong together (backend/app/sbom_check.py).
+   two files belong together (backend/app/sbom_check.py). An SBOM that already names another
+   image is refused: writing over it would turn a mismatched pair into a matching one.
 6. The key gets the SHA-256 of image and SBOM, taken from the final files, and the expected CVEs.
    Image and stamped SBOM go to dist/ with a SHA256SUMS file: the pair to publish and to measure with.
    The clean variant's pair is lab-fw-clean.*, next to the other one.
@@ -51,6 +52,18 @@ def locate(value: str, runs: list[tuple[int, int, str]]) -> tuple[int, int] | No
         if texts[i:i + len(lines)] == lines:
             return runs[i][0], runs[i + len(lines) - 1][1]
     return None
+
+
+def stamp(sbom: dict, image_sha256: str) -> None:
+    """Name the image in the SBOM. Stamping the same image again changes nothing, hashes of other
+    algorithms are kept, and an SBOM that names another image is refused."""
+    component = sbom.setdefault("metadata", {}).setdefault("component", {})
+    hashes = component.get("hashes") or []
+    named = [str(h.get("content", "")).strip().lower() for h in hashes if str(h.get("alg", "")).upper() == "SHA-256"]
+    if any(sha != image_sha256 for sha in named):
+        fail("the SBOM already names a SHA-256 that is not this image's: use the SBOM of this build")
+    if not named:
+        component["hashes"] = [*hashes, {"alg": "SHA-256", "content": image_sha256}]
 
 
 def main() -> None:
@@ -109,8 +122,7 @@ def main() -> None:
 
     # the SBOM names the image it describes; its own SHA-256 is taken after this, from the final file
     key["firmware_sha256"] = hashlib.sha256(image).hexdigest()
-    sbom.setdefault("metadata", {}).setdefault("component", {})["hashes"] = [
-        {"alg": "SHA-256", "content": key["firmware_sha256"]}]
+    stamp(sbom, key["firmware_sha256"])
     sbom_raw = (json.dumps(sbom, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     key["sbom_sha256"] = hashlib.sha256(sbom_raw).hexdigest()
     key["cves"] = [{k: c[k] for k in ("component", "version", "cve_id")} for c in expected]

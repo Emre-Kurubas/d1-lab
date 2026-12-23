@@ -79,9 +79,9 @@ da6a18544db5ecea882fbc55db3b4748a33a3a7747b284bcba5f962a2df648a6  lab-fw.bin
 
 - **The SBOM names the image.** `finalize_answer_key.py` writes the image's SHA-256 into the
   SBOM (`metadata.component.hashes`) before it takes the SBOM's own SHA-256 for the answer key
-  and `SHA256SUMS`. The tool then shows *SBOM matches firmware*. An SBOM built before this
-  (e.g. `85a3d361…`) has no such hash: the tool shows *SBOM not verified*, since name and
-  version alone cannot tell two builds apart.
+  and `SHA256SUMS`. The tool then shows *SBOM matches firmware*. The script refuses an SBOM that
+  already names another image. An SBOM built before this (e.g. `85a3d361…`) has no such hash: the
+  tool shows *SBOM not verified*, since name and version alone cannot tell two builds apart.
 
 - **The image is reproducible.** `CONFIG_APP_REPRODUCIBLE_BUILD` and a fixed `PROJECT_VER`: two
   builds from scratch gave the same `lab-fw.bin`, byte for byte.
