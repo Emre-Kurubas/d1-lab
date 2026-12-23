@@ -45,8 +45,13 @@
       "error_reason": null
     }
   ],
+  "sbom_check": {
+    "status": "verified",
+    "basis": "hash",
+    "reason": "the SBOM names this image's SHA-256"
+  },
   "firmware_sha256": "cb9936f5897a0d8f329f1388e7e1a0d04f33bfab7fb15b126153c3d09cc73a34",
-  "sbom_sha256": "0acc9de93dfc9db971a3c170acd51c5cda7fe56bf222b34d7e1d4add2d2f7cc4",
+  "sbom_sha256": "5bd51da6708913f2dfaa656c52748346840817e5465944e913e03734850f3e1a",
   "provenance": {
     "tool_versions": {
       "gitleaks": "8.21.2",

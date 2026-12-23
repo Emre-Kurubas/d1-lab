@@ -46,6 +46,21 @@ assistant / agent features are SENG 492.
    | Assembly | hits with the same HMAC fingerprint become **one finding**, with every detector that found it |
    | CVE matching | Grype on the SBOM, offline: component statuses and CVEs |
 
+   Before the steps, when the run is created, the server checks that **the SBOM belongs to the
+   firmware** (`backend/app/sbom_check.py`). The Results screen shows the answer under the run's
+   name:
+
+   | Check | When | Then |
+   |---|---|---|
+   | **SBOM matches firmware** | the SBOM names this image's SHA-256 (`metadata.component.hashes`; our builds write it) | all steps run. This links the two files; it does not show that the SBOM's component list is complete or correct. |
+   | **SBOM mismatch** | it names another image's SHA-256, or, without one, a project name, version or ESP-IDF version that both files give differs | the secret steps run; **CVE matching does not** (*not run: SBOM mismatch*), so the CVEs of an SBOM that does not match are not attributed to this firmware |
+   | **SBOM not verified** | no usable SHA-256 and no difference: "could not verify", not "they differ" | all steps run; the CVE list says its CVEs are the SBOM's |
+
+   A matching name and version never count as verified: two builds of one project share them.
+   The supported SBOM producer is **esp-idf-sbom**. Without a SHA-256, an SBOM from another tool
+   that spells the project name or version differently can be reported as a mismatch although it
+   belongs to the firmware.
+
 3. A step that did not succeed is shown as **failed with its reason, never as "0 findings"**.
    The run gets one outcome: *Completed*, *Completed with partial results*, *Failed* or
    *Timed out* (time limit 600 s, `FWSEC_RUN_TIME_LIMIT_S`).
@@ -136,7 +151,7 @@ The sample hides the planted items of the architecture doc (Table 3), all made u
 | S3 API key | `Authorization: Bearer ghp_…` | Gitleaks, TruffleHog → **one finding** |
 | N1 certificate (not a secret) | embedded PEM certificate | nobody (correct) |
 
-Expected with all tools: outcome *Completed*, **3 secrets**; CVE matching finds all five
+Expected with all tools: *SBOM matches firmware*, outcome *Completed*, **3 secrets**; CVE matching finds all five
 candidate CVEs of the doc (zlib CVE-2022-37434, cJSON CVE-2019-11834, libexpat CVE-2022-25235 and
 CVE-2022-23852, mbedtls CVE-2023-43615) among ~68, and lists `lwip` as *not evaluated: version
 missing*.
@@ -146,6 +161,11 @@ Things to show:
 - **Partial results:** rename `tools/bin/trufflehog(.exe)` and run again: TruffleHog is
   `failed: trufflehog is not installed`, the outcome is *Completed with partial results*, the
   three secrets are still there.
+- **SBOM mismatch:** choose `demo-firmware.bin` with the lab firmware's `lab-fw.cdx.json` (or
+  `lab-fw.bin` with `demo-sbom.cdx.json`): *SBOM mismatch*, the secrets are found, CVE matching
+  is *not run*, and the CVE column says *Not checked (SBOM mismatch)*, never 0. Before this check
+  the second pair gave *Completed* with 76 CVEs, 12 of them for mbedtls, which `lab-fw.bin` does
+  not contain. In mock mode, run #0008 shows a mismatch.
 - **409:** start a second analysis while one runs (or with `curl`, below).
 - **422:** choose any non-firmware file (e.g. this README) as the firmware image.
 - **F5** on the Results screen keeps the run: it comes from the database.
@@ -213,7 +233,9 @@ pass on a machine without the tools. They check the detector adapters, locating 
 image, merging, CVE statuses, the outcome rules, `202` / `409` / `422` / `404`, that a missing
 tool is a failed step and not zero findings, that no secret value reaches the API or the
 database, that a run interrupted by a crash is closed as `failed: interrupted`, and that the API
-answer has the same keys as the UI's mock. They also check the command line (stores a run,
+answer has the same keys as the UI's mock. They check the firmware-SBOM check (each rule, more
+than one SHA-256 never verifies, a mismatch by SHA-256 and one by project name keep the secrets
+and store no CVE, older runs have no check) and that the demo SBOM names the generated demo image. They also check the command line (stores a run,
 rejections create nothing, a server run is left alone, Ctrl+C closes the run as interrupted), the
 evaluator (scores, the negative control, verdicts, not-evaluated detectors, repeat check, no value
 in its output or table), that its fingerprint copy equals the pipeline's, that it imports nothing
@@ -231,6 +253,7 @@ tools are installed, one more test runs them end to end on the demo sample.
 | `frontend/src/components/steps/` | the step details panel: extraction, detectors, assembly, CVE matching |
 | `backend/app/runner.py`, `pipeline.py`, `outcome.py` | Module 2: background run, one at a time, time limit, step order, outcome |
 | `backend/app/validation.py`, `extraction.py` | Module 3: input validation, text + source map |
+| `backend/app/sbom_check.py` | Module 3: does the SBOM belong to the firmware (SHA-256, then ESP-IDF app description) |
 | `backend/app/detectors/` | Module 4: `Hit`, categories, fingerprint, locate; custom rules, Gitleaks, TruffleHog |
 | `backend/app/assembly.py` | Module 4: one finding per secret |
 | `backend/app/cve.py` | Module 5: SBOM → Grype → component statuses and CVEs |

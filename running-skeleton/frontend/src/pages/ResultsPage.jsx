@@ -5,6 +5,7 @@ import DetailsPanel from '../components/DetailsPanel.jsx'
 import DetectorReports from '../components/DetectorReports.jsx'
 import OutcomeBadge from '../components/OutcomeBadge.jsx'
 import RunDetailsPanel from '../components/RunDetailsPanel.jsx'
+import SbomCheck from '../components/SbomCheck.jsx'
 import SecretsTable from '../components/SecretsTable.jsx'
 import StepList from '../components/StepList.jsx'
 import StepDetails from '../components/steps/StepDetails.jsx'
@@ -134,6 +135,7 @@ export default function ResultsPage({ runId, onBack }) {
             </div>
           </section>
         )}
+        <SbomCheck check={run.sbom_check} />
         {!finished && <p className="muted small">Export and delete are available when the analysis has finished.</p>}
         <StepList steps={run.steps} selected={stepName} onSelect={setStepName} />
         {openStep && <StepDetails run={run} step={openStep} textState={textState} onClose={() => setStepName(null)} />}
@@ -176,8 +178,17 @@ export default function ResultsPage({ runId, onBack }) {
       <section className="card">
         <h2>Known vulnerabilities (CVE) {finished && checkedCves && <span className="count">{run.cves.length}</span>}</h2>
         {finished && !checkedCves
-          ? <p className="muted">CVE matching was not completed.</p>
-          : <CveTable components={run.components} cves={run.cves} finished={finished} />}
+          ? run.sbom_check?.status === 'mismatch'
+            ? <p className="muted"><b>Not checked: SBOM mismatch.</b> This SBOM does not match this firmware, so its CVEs are not listed.</p>
+            : <p className="muted">CVE matching was not completed.</p>
+          : (
+            <>
+              {run.sbom_check?.status === 'unverified' && (
+                <p className="warning small">Could not verify that this SBOM belongs to the firmware: these CVEs are the SBOM's.</p>
+              )}
+              <CveTable components={run.components} cves={run.cves} finished={finished} />
+            </>
+          )}
       </section>
 
       <div className="two-col">

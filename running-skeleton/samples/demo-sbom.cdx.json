@@ -3,7 +3,8 @@
   "specVersion": "1.5",
   "version": 1,
   "metadata": {
-    "component": { "type": "firmware", "name": "esp32-app", "version": "0.3.1" }
+    "component": { "type": "firmware", "name": "esp32-app", "version": "0.3.1",
+      "hashes": [{ "alg": "SHA-256", "content": "cb9936f5897a0d8f329f1388e7e1a0d04f33bfab7fb15b126153c3d09cc73a34" }] }
   },
   "components": [
     { "type": "library", "bom-ref": "zlib", "name": "zlib", "version": "1.2.12",

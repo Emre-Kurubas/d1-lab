@@ -56,6 +56,7 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
     {"name": "assembly",       "status": "succeeded", "finding_count": 3,  "error_reason": null},
     {"name": "cve_matching",   "status": "succeeded", "finding_count": 10, "error_reason": null}
   ],
+  "sbom_check": {"status": "verified", "basis": "hash", "reason": "the SBOM names this image's SHA-256"},
   "secrets": [
     {"id": 2, "category": "private_key", "value_status": "isolated", "location_status": "established",
      "hits": [
@@ -87,6 +88,10 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
 | `secrets[].location_status` | `established` or `not_established` (then the hits' bytes are `null`) |
 | `hits[].byte_start/byte_end` | Byte range `[start, end)` of the value in the firmware image |
 | `components[].check_status` | `matched`, `no_known_cve`, `not_evaluated` (with `reason`) |
+| `sbom_check` | Whether the SBOM belongs to this firmware, decided when the run is created (`backend/app/sbom_check.py`). `null` for a run stored before the check existed. |
+| `sbom_check.status` | `verified`: the SBOM names this image's SHA-256 in `metadata.component.hashes`; this links the two files, not the correctness of the SBOM. `mismatch`: it names another SHA-256, or, without one, a project name, version or ESP-IDF version that both files give differs; then `cve_matching` is `not_run` (`"SBOM mismatch: …"`), no CVE is stored, and the outcome is *completed with partial results* at best. `unverified`: no usable SHA-256 and no difference; CVE matching runs, and its CVEs are the SBOM's. |
+| `sbom_check.basis` | `hash`, `identity` (the image's ESP-IDF app description against the SBOM) or `none` (nothing to compare) |
+| `sbom_check.reason` | One sentence for people. SHA-256 values are cut to 12 characters; of the identity it names only the fields that differ, never their values. |
 | `cves[].location_status` | Physical location of the component in the firmware image. Stage 1 leaves it `not_established`. The match still refers to the SBOM component via `component_id`. This image location does not affect the run outcome. |
 
 ## `GET /api/runs/{id}/text`
@@ -133,7 +138,7 @@ exported, including failed, interrupted and timed out analyses. The server sends
 The export contains no secret values, value fragments, secret fingerprints or raw tool output.
 Use `run.steps` to interpret empty lists. An empty `secrets` list means zero findings only if at
 least one detector step and `assembly` succeeded. An empty `cves` list means zero matches only
-if `cve_matching` succeeded.
+if `cve_matching` succeeded. The export carries `run.sbom_check`.
 CVE findings describe component and version matches against the recorded data snapshot.
 
 ## Delete a run
@@ -152,5 +157,6 @@ for the current page session.
  "outcome": "completed", "outcome_reason": null,
  "started_at": "…", "finished_at": "…",
  "steps": [ /* as above */ ],
- "secret_count": 3, "cve_count": 68}
+ "sbom_check": {"status": "verified", "basis": "hash", "reason": "…"},   // null for older runs
+ "secret_count": 3, "cve_count": 68}   // cve_count is 0 when cve_matching did not run: check steps
 ```

@@ -7,8 +7,10 @@
    tool's extraction (printable runs of 6 or more, like `strings -n 6`) gets from the image.
 3. The negative control N1 is found too; its byte range goes into the key.
 4. The SBOM is CycloneDX and holds every component of expected_cves.json, with a CPE or purl.
-5. The key gets the SHA-256 of image and SBOM and the expected CVEs. Image and SBOM are copied to
-   dist/ with a SHA256SUMS file: the pair to publish and to measure with.
+5. The SBOM gets the image's SHA-256 in metadata.component.hashes, so the tool can check that the
+   two files belong together (backend/app/sbom_check.py).
+6. The key gets the SHA-256 of image and SBOM, taken from the final files, and the expected CVEs.
+   Image and stamped SBOM go to dist/ with a SHA256SUMS file: the pair to publish and to measure with.
 Nothing here prints a secret value.
 """
 import argparse
@@ -92,22 +94,26 @@ def main() -> None:
         if not (comp.get("cpe") or comp.get("purl")):
             fail(f"SBOM component {c['component']} {c['version']} has no CPE or purl: Grype cannot match it")
 
+    # the SBOM names the image it describes; its own SHA-256 is taken after this, from the final file
     key["firmware_sha256"] = hashlib.sha256(image).hexdigest()
+    sbom.setdefault("metadata", {}).setdefault("component", {})["hashes"] = [
+        {"alg": "SHA-256", "content": key["firmware_sha256"]}]
+    sbom_raw = (json.dumps(sbom, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
     key["sbom_sha256"] = hashlib.sha256(sbom_raw).hexdigest()
     key["cves"] = [{k: c[k] for k in ("component", "version", "cve_id")} for c in expected]
     KEY_PATH.write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     DIST.mkdir(exist_ok=True)
-    for src, name in ((args.bin, "lab-fw.bin"), (args.sbom, "lab-fw.cdx.json")):
-        if src.resolve() != (DIST / name).resolve():    # finalizing dist/ itself again is fine
-            shutil.copyfile(src, DIST / name)
+    if args.bin.resolve() != (DIST / "lab-fw.bin").resolve():    # finalizing dist/ itself again is fine
+        shutil.copyfile(args.bin, DIST / "lab-fw.bin")
+    (DIST / "lab-fw.cdx.json").write_bytes(sbom_raw)
     (DIST / "SHA256SUMS").write_text(f"{key['firmware_sha256']}  lab-fw.bin\n{key['sbom_sha256']}  lab-fw.cdx.json\n",
                                      encoding="ascii", newline="\n")
     print("planted items, as the tool will see them:")
     print("\n".join(report))
     print(f"SBOM: {len(components)} components; the {len(expected)} expected CVEs' components are in it")
     print(f"lab-fw.bin       {key['firmware_sha256']}  ({len(image)} bytes)")
-    print(f"lab-fw.cdx.json  {key['sbom_sha256']}")
+    print(f"lab-fw.cdx.json  {key['sbom_sha256']}  (names the image's SHA-256)")
     print(f"wrote dist/ and {KEY_PATH.relative_to(HERE.parents[1])}")
 
 

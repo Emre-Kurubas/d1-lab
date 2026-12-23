@@ -1,8 +1,10 @@
 """Command line (app.cli): the same analysis as the API, stored the same way; a rejection creates nothing."""
+import json
+
 import pytest
 
 from app import cli, pipeline, store
-from conftest import CERT, PASSWORD, PEM, firmware
+from conftest import CERT, PASSWORD, PEM, cyclonedx, firmware
 
 SBOM = b'{"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}'
 
@@ -37,6 +39,25 @@ def test_analyze_stores_a_run_and_prints_each_step(no_tools, tmp_path, capsys):
     assert f"{'gitleaks':<16} {'failed':<11} gitleaks is not installed" in out
     assert f"run {new}: completed_with_partial_results" in out
     assert PASSWORD not in out
+
+
+def test_a_step_that_did_not_succeed_is_not_checked_never_zero(no_tools, tmp_path, capsys):
+    f, s = files(tmp_path)
+    cli.main(["analyze", f, "--sbom", s])
+    out = capsys.readouterr().out
+    assert "sbom check       unverified" in out
+    assert "| CVEs: not checked" in out           # Grype is missing: not "CVEs: 0"
+
+
+def test_sbom_mismatch_is_printed_and_no_cve_is_counted(no_tools, tmp_path, capsys):
+    f, s = files(tmp_path)
+    other = "ab" * 32
+    (tmp_path / "lab-fw.cdx.json").write_text(json.dumps(cyclonedx(image_sha256=other)), encoding="utf-8")
+    cli.main(["analyze", f, "--sbom", s])
+    out = capsys.readouterr().out
+    assert "sbom check       mismatch    hash: the SBOM was made for another image" in out
+    assert f"{'cve_matching':<16} {'not_run':<11} SBOM mismatch:" in out
+    assert "secrets: 2 (password, private_key) | CVEs: not checked (SBOM mismatch)" in out
 
 
 def test_invalid_input_is_rejected_and_creates_no_run(tmp_path, capsys):

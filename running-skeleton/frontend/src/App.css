@@ -54,6 +54,14 @@ table.compact td { padding: 6px 10px 6px 0; }
 .badge.completed_with_partial_results { background: #fdf5e6; color: var(--warn); }
 .badge.failed, .badge.timed_out { background: #fcecec; color: var(--bad); }
 .badge.running { background: #eef2f8; color: #3b5b8c; }
+.badge.sbom-verified { background: #e8f2ea; color: var(--ok); }
+.badge.sbom-unverified { background: #fdf5e6; color: var(--warn); }
+.badge.sbom-mismatch { background: #fcecec; color: var(--bad); }
+
+/* firmware-SBOM check, under the run header */
+.sbom-check { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 0 0 14px; font-size: 14px; }
+.sbom-check.mismatch { color: #8a2018; }
+.sbom-check .reason { flex-basis: 100%; overflow-wrap: anywhere; }
 
 /* results header and steps */
 .run-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }

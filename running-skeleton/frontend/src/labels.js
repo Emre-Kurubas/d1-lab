@@ -5,6 +5,22 @@ export const OUTCOME = {
   timed_out: 'Timed out',
 }
 
+/** The firmware-SBOM check (backend/app/sbom_check.py): badge and one sentence. */
+export const SBOM_CHECK = {
+  verified: {
+    badge: 'SBOM matches firmware',
+    text: 'The SBOM names this firmware\'s SHA-256. This links the two files; it does not show that the SBOM\'s component list is complete or correct.',
+  },
+  mismatch: {
+    badge: 'SBOM mismatch',
+    text: 'This SBOM does not match this firmware, so its CVEs are not attributed to it.',
+  },
+  unverified: {
+    badge: 'SBOM not verified',
+    text: 'Could not verify that this SBOM belongs to the firmware.',
+  },
+}
+
 export const STEP_LABEL = {
   extraction: 'Extraction',
   custom_scanner: 'Custom scanner',
