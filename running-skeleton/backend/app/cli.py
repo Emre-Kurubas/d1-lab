@@ -76,8 +76,27 @@ def summary(run: dict) -> str:
     else:
         cves = "not checked (SBOM mismatch)" if check and check["status"] == "mismatch" else "not checked"
     lines.append(f"secrets: {secrets} | CVEs: {cves}")
+    lines += _updates(run)
     lines.append(f"open it at http://127.0.0.1:8000 or GET /api/runs/{run['id']}")
     return "\n".join(lines)
+
+
+def _updates(run: dict) -> list[str]:
+    """Which component to update to which version, the most CVEs fixed first."""
+    rows = []
+    for c in run["components"]:
+        if c["update_to"]:
+            cves = [v for v in run["cves"] if v["component_id"] == c["id"]]
+            rows.append((sum(v["fixed_version"] is not None for v in cves), len(cves), c))
+    rows.sort(key=lambda r: -r[0])
+    lines = [f"  update {c['name']} {c['version']} to {c['update_to']}: fixes {fixed} of its {total} CVEs"
+             for fixed, total, c in rows]
+    for c in run["components"]:
+        if c["comes_with"] and c["check_status"] == "matched":
+            total = sum(v["component_id"] == c["id"] for v in run["cves"])
+            lines.append(f"  {c['name']} {c['version']} comes with {c['comes_with']}: update ESP-IDF, not {c['name']} "
+                         f"alone ({total} CVE{'s' if total != 1 else ''})")
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:

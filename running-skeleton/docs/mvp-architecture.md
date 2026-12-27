@@ -272,6 +272,10 @@ Kod: `backend/app/outcome.py`.
 
 ### 4.4 CVE eşleme
 
+- Grype'ın verdiği önem derecesi, EPSS, bilinen istismar (CISA KEV) ve düzeltilmiş sürüm saklanır. Liste bunlara
+  göre sıralanır; hiçbir CVE gizlenmez. Her bileşen için `update_to`, verideki bütün düzeltmeleri içeren en düşük
+  sürümdür. Düzeltilmiş sürümün boş olması "düzeltme yok" demek değildir: veride yazmıyordur.
+  ESP-IDF ile gelen bileşenlere (ör. FreeRTOS) sürüm önerilmez; `comes_with` alanı ESP-IDF'in güncelleneceğini söyler.
 - Grype çevrimdışı çalışır: `GRYPE_DB_AUTO_UPDATE=false`, `GRYPE_CHECK_FOR_APP_UPDATE=false` ve
   **`GRYPE_DB_VALIDATE_AGE=false`**. Sonuncusu olmadan Grype 5 günden eski veritabanını reddeder; araç
   veritabanını analiz sırasında hiç güncellemediği için son `grype db update`'ten 5 gün sonra her

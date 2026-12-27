@@ -75,7 +75,9 @@ CREATE TABLE IF NOT EXISTS sbom_component (
     version      TEXT,
     bom_ref      TEXT,
     check_status TEXT NOT NULL,         -- matched | no_known_cve | not_evaluated
-    reason       TEXT
+    reason       TEXT,
+    update_to    TEXT,                  -- lowest version with every fix the CVE data names
+    comes_with   TEXT                   -- e.g. "ESP-IDF 5.5.6": updated with it, so update_to is NULL
 );
 CREATE TABLE IF NOT EXISTS cve_finding (
     id              INTEGER PRIMARY KEY,
@@ -83,7 +85,11 @@ CREATE TABLE IF NOT EXISTS cve_finding (
     component_id    INTEGER NOT NULL REFERENCES sbom_component(id) ON DELETE CASCADE,
     cve_id          TEXT NOT NULL,
     matching_tool   TEXT NOT NULL,      -- "grype"
-    location_status TEXT NOT NULL       -- where in the image the component is: not established in the MVP
+    location_status TEXT NOT NULL,      -- where in the image the component is: not established in the MVP
+    severity        TEXT,               -- critical | high | medium | low | negligible | unknown; NULL: older run
+    epss            REAL,               -- probability of exploitation in the next 30 days; NULL: no data
+    known_exploited INTEGER,            -- 1: in CISA's known exploited catalogue; NULL: older run
+    fixed_version   TEXT                -- NULL: the CVE data names no newer version with the fix
 );
 """
 # columns added after the skeleton: added to an existing runs.db on start, so it need not be deleted
@@ -91,6 +97,8 @@ _COLUMNS_ADDED = {
     "run": {name: "TEXT" for name in ("rule_set_version", "cve_snapshot", "tool_versions", "step_settings",
                                       "sbom_check_status", "sbom_check_basis", "sbom_check_reason")},
     "step": {"ignored_count": "INTEGER"},
+    "sbom_component": {"update_to": "TEXT", "comes_with": "TEXT"},
+    "cve_finding": {"severity": "TEXT", "epss": "REAL", "known_exploited": "INTEGER", "fixed_version": "TEXT"},
 }
 
 
@@ -266,11 +274,13 @@ def save_components(run_id: int, components) -> None:
     with db() as con:
         for c in components:
             cid = con.execute(
-                "INSERT INTO sbom_component (run_id, name, version, bom_ref, check_status, reason) "
-                "VALUES (?, ?, ?, ?, ?, ?)", (run_id, c.name, c.version, c.bom_ref, c.check_status, c.reason)).lastrowid
+                "INSERT INTO sbom_component (run_id, name, version, bom_ref, check_status, reason, update_to, "
+                "comes_with) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (run_id, c.name, c.version, c.bom_ref, c.check_status, c.reason, c.update_to, c.comes_with)).lastrowid
             con.executemany(
-                "INSERT INTO cve_finding (run_id, component_id, cve_id, matching_tool, location_status) "
-                "VALUES (?, ?, ?, 'grype', 'not_established')", [(run_id, cid, cve) for cve in c.cves])
+                "INSERT INTO cve_finding (run_id, component_id, cve_id, matching_tool, location_status, severity, epss, "
+                "known_exploited, fixed_version) VALUES (?, ?, ?, 'grype', 'not_established', ?, ?, ?, ?)",
+                [(run_id, cid, v.cve_id, v.severity, v.epss, v.known_exploited, v.fixed_version) for v in c.cves])
 
 
 # --- reading: the JSON of docs/api-contract.md -------------------------------------------------
@@ -335,15 +345,20 @@ def get_run(run_id: int) -> dict | None:
             },
             "secrets": _secrets(run_id, con),
             "components": [dict(r) for r in con.execute(
-                "SELECT id, name, version, check_status, reason FROM sbom_component WHERE run_id = ? ORDER BY id",
-                (run_id,))],
-            "cves": [dict(r) for r in con.execute(
+                "SELECT id, name, version, check_status, reason, update_to, comes_with FROM sbom_component "
+                "WHERE run_id = ? ORDER BY id", (run_id,))],
+            "cves": [_cve(r) for r in con.execute(
                 "SELECT f.id, f.component_id, c.name AS component, c.version, f.cve_id, f.matching_tool, "
-                "f.location_status "
+                "f.location_status, f.severity, f.epss, f.known_exploited, f.fixed_version "
                 "FROM cve_finding f JOIN sbom_component c ON c.id = f.component_id "
-                "WHERE f.run_id = ? ORDER BY c.id, f.cve_id", (run_id,))],
+                "WHERE f.run_id = ? ORDER BY c.id, f.id", (run_id,))],
         })
     return run
+
+
+def _cve(row: sqlite3.Row) -> dict:
+    exploited = row["known_exploited"]
+    return {**dict(row), "known_exploited": None if exploited is None else bool(exploited)}
 
 
 def _secrets(run_id: int, con) -> list[dict]:

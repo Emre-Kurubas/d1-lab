@@ -67,12 +67,13 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
      ]}
   ],
   "components": [
-    {"id": 1, "name": "zlib", "version": "1.2.12", "check_status": "matched",       "reason": null},
-    {"id": 6, "name": "lwip", "version": null,     "check_status": "not_evaluated", "reason": "version missing"}
+    {"id": 1, "name": "zlib", "version": "1.2.12", "check_status": "matched",       "reason": null, "update_to": "1.3.2", "comes_with": null},
+    {"id": 6, "name": "lwip", "version": null,     "check_status": "not_evaluated", "reason": "version missing", "update_to": null, "comes_with": null}
   ],
   "cves": [
     {"id": 1, "component_id": 1, "component": "zlib", "version": "1.2.12",
-     "cve_id": "CVE-2022-37434", "matching_tool": "grype", "location_status": "not_established"}
+     "cve_id": "CVE-2022-37434", "matching_tool": "grype", "location_status": "not_established",
+     "severity": "critical", "epss": 0.19243, "known_exploited": false, "fixed_version": null}
   ]
 }
 ```
@@ -89,10 +90,17 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
 | `secrets[].location_status` | `established` or `not_established` (then the hits' bytes are `null`) |
 | `hits[].byte_start/byte_end` | Byte range `[start, end)` of the value in the firmware image |
 | `components[].check_status` | `matched`, `no_known_cve`, `not_evaluated` (with `reason`) |
+| `components[].update_to` | The lowest version that has every fix the CVE data names for this component. It fixes the CVEs whose `fixed_version` is set, not necessarily all. `null`: the data names no fixed version, the component comes with ESP-IDF, or an older run. |
+| `components[].comes_with` | E.g. `"ESP-IDF 5.5.6"`: the SBOM shows the component as part of ESP-IDF, so it is updated by updating ESP-IDF and `update_to` is `null`. `null`: a component of its own, or an older run. |
 | `sbom_check` | Whether the SBOM belongs to this firmware, decided when the run is created (`backend/app/sbom_check.py`). `null` for a run stored before the check existed. |
 | `sbom_check.status` | `verified`: the SBOM names this image's SHA-256 in `metadata.component.hashes`; this links the two files, not the correctness of the SBOM. `mismatch`: it names another SHA-256, or, without one, a project name, version or ESP-IDF version that both files give differs; then `cve_matching` is `not_run` (`"SBOM mismatch: …"`), no CVE is stored, and the outcome is *completed with partial results* at best. `unverified`: no usable SHA-256 and no difference; CVE matching runs, and its CVEs are the SBOM's. |
 | `sbom_check.basis` | `hash`, `identity` (the image's ESP-IDF app description against the SBOM) or `none` (nothing to compare) |
 | `sbom_check.reason` | One sentence for people. SHA-256 values are cut to 12 characters; of the identity it names only the fields that differ, never their values. |
+| `cves[]` order | By component, then the most urgent first: known exploited, severity, EPSS. |
+| `cves[].severity` | `critical`, `high`, `medium`, `low`, `negligible`, `unknown`. `null`: the run was made before it was stored; so are the next three fields. |
+| `cves[].epss` | FIRST's estimate of the probability (0 to 1) that the CVE is exploited anywhere in the next 30 days. `null`: no data. |
+| `cves[].known_exploited` | `true`: in CISA's catalogue of vulnerabilities exploited in the wild. |
+| `cves[].fixed_version` | The nearest newer version with the fix. `null`: the CVE data names none, which does not mean that there is no fix. |
 | `cves[].location_status` | Physical location of the component in the firmware image. Stage 1 leaves it `not_established`. The match still refers to the SBOM component via `component_id`. This image location does not affect the run outcome. |
 
 ## `GET /api/runs/{id}/text`

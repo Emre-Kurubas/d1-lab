@@ -44,7 +44,7 @@ assistant / agent features are SENG 492.
    | Gitleaks | `gitleaks dir` on the text |
    | TruffleHog | `trufflehog filesystem --no-verification` on the text (never tries a key against a real service) |
    | Assembly | hits with the same HMAC fingerprint become **one finding**, with every detector that found it |
-   | CVE matching | Grype on the SBOM, offline: component statuses and CVEs |
+   | CVE matching | Grype on the SBOM, offline: component statuses and CVEs, with severity, exploitation likelihood (EPSS) and the version to update to |
 
    Before the steps, when the run is created, the server checks that **the SBOM belongs to the
    firmware** (`backend/app/sbom_check.py`). The Results screen shows the answer under the run's
@@ -65,7 +65,7 @@ assistant / agent features are SENG 492.
    The run gets one outcome: *Completed*, *Completed with partial results*, *Failed* or
    *Timed out* (time limit 600 s, `FWSEC_RUN_TIME_LIMIT_S`).
 4. The Results screen lists the secrets (category, the detectors that found it, the byte range
-   in the image), the CVEs per SBOM component, the components that could not be checked and why,
+   in the image), the CVEs per SBOM component with the version to update to and the most urgent CVE first, the components that could not be checked and why,
    and the details of a finding and of the run (hashes, tool versions, rule set, CVE data).
 5. **Click a step** to see what it did in this run: the extracted text (searchable, every found
    secret masked by the server), each detector's rules or command and its hits in their line of

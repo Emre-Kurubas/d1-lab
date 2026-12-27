@@ -9,7 +9,7 @@ import pytest
 
 from app import store
 from app.assembly import assemble
-from app.cve import Component
+from app.cve import Component, Cve
 from app.detectors.common import fingerprint as pipeline_fingerprint
 from app.detectors.common import make_hit
 from app.outcome import STEPS
@@ -75,7 +75,7 @@ def make_run(*, outcome="completed", not_succeeded=(), fw=FW_SHA, tool_versions=
         else:
             store.set_step(run_id, name, "succeeded", finding_count=0)
     store.save_findings(run_id, assemble([h for h in found_hits() if h.detector not in not_succeeded]))
-    store.save_components(run_id, [Component("zlib", "1.2.12", "zlib", "matched", None, ["CVE-2022-37434"]),
+    store.save_components(run_id, [Component("zlib", "1.2.12", "zlib", "matched", None, [Cve("CVE-2022-37434")]),
                                    Component("cJSON", "1.7.10", "cjson", "no_known_cve")])
     store.finish_run(run_id, outcome)
     return run_id

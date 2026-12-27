@@ -63,6 +63,26 @@ export const CATEGORY = {
   other: 'Other',
 }
 
+/** Severity of a CVE, most severe first. */
+export const SEVERITY = {
+  critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', negligible: 'Negligible', unknown: 'Unknown',
+}
+const SEVERITY_RANK = Object.keys(SEVERITY)
+
+/** The most urgent CVE first: exploited in the wild, then severity, then EPSS (as backend/app/cve.py). */
+export function byUrgency(a, b) {
+  const rank = (c) => (c?.severity ? SEVERITY_RANK.indexOf(c.severity) : SEVERITY_RANK.length)
+  return Number(b?.known_exploited ?? 0) - Number(a?.known_exploited ?? 0)
+    || rank(a) - rank(b) || (b?.epss ?? 0) - (a?.epss ?? 0)
+}
+
+/** EPSS is a probability: 0.35027 -> "35%", 0.0024 -> "0.2%". */
+export function fmtEpss(epss) {
+  if (epss == null) return 'no data'
+  const percent = epss * 100
+  return percent < 0.1 ? 'under 0.1%' : `${percent.toFixed(percent < 10 ? 1 : 0)}%`
+}
+
 export const MASK = '••••••••' // always 8 dots: the length of the value is not shown either
 
 export const fmtTime = (iso) => (iso ? iso.replace('T', ' ').replace('Z', '') : '—')

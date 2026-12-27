@@ -3,7 +3,8 @@ import json
 
 import pytest
 
-from app import cli, pipeline, store
+from app import cli, cve, pipeline, store
+from app.cve import Component, Cve
 from conftest import CERT, PASSWORD, PEM, cyclonedx, firmware
 
 SBOM = b'{"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}'
@@ -103,3 +104,22 @@ def test_pem_parser_strings_give_no_finding_and_the_ignored_hits_are_printed(no_
     out = capsys.readouterr().out
     assert "0 hits, 1 ignored (no secret in them)" in out and "secrets: 0 (none)" in out
     assert "without an established location" not in out
+
+
+def test_the_update_with_the_most_fixes_is_printed_first(no_tools, tmp_path, capsys, monkeypatch):
+    fix = lambda n, v: Cve(f"CVE-2099-{n}", "high", 0.1, False, v)   # noqa: E731
+    monkeypatch.setattr(cve, "match", lambda *_: ([
+        Component("zlib", "1.2.12", "z", "matched", None, [fix(1, "1.3.2"), Cve("CVE-2099-2")], "1.3.2"),
+        Component("libexpat", "2.4.3", "e", "matched", None, [fix(3, "2.4.5"), fix(4, "2.11.0")], "2.11.0"),
+        Component("newlib", "4.3.0", "n", "matched", None, [Cve("CVE-2099-5")]),
+        Component("freertos", "10.5.1", "f", "matched", None, [fix(6, "11.0")], None, "ESP-IDF 5.5.6"),
+        Component("log", "5.5.6", "l", comes_with="ESP-IDF 5.5.6"),
+    ], "synthetic snapshot"))
+    f, s = files(tmp_path)
+    cli.main(["analyze", f, "--sbom", s])
+    out = capsys.readouterr().out
+    updates = [line.strip() for line in out.splitlines() if line.startswith("  update ")]
+    assert updates == ["update libexpat 2.4.3 to 2.11.0: fixes 2 of its 2 CVEs",
+                       "update zlib 1.2.12 to 1.3.2: fixes 1 of its 2 CVEs"]
+    assert "freertos 10.5.1 comes with ESP-IDF 5.5.6: update ESP-IDF, not freertos alone (1 CVE)" in out
+    assert "log 5.5.6 comes with" not in out                   # nothing to update it for
