@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS step (
     status        TEXT NOT NULL,        -- pending, running, succeeded, failed, timed_out, not_run
     error_reason  TEXT,
     finding_count INTEGER,              -- set only when the step succeeded; can be 0
-    tool_version  TEXT
+    tool_version  TEXT,
+    ignored_count INTEGER               -- detectors: hits the noise filter dropped; NULL: other steps, older runs
 );
 CREATE TABLE IF NOT EXISTS secret_finding (
     id              INTEGER PRIMARY KEY,
@@ -86,8 +87,11 @@ CREATE TABLE IF NOT EXISTS cve_finding (
 );
 """
 # columns added after the skeleton: added to an existing runs.db on start, so it need not be deleted
-_RUN_COLUMNS_ADDED = ("rule_set_version", "cve_snapshot", "tool_versions", "step_settings",
-                      "sbom_check_status", "sbom_check_basis", "sbom_check_reason")
+_COLUMNS_ADDED = {
+    "run": {name: "TEXT" for name in ("rule_set_version", "cve_snapshot", "tool_versions", "step_settings",
+                                      "sbom_check_status", "sbom_check_basis", "sbom_check_reason")},
+    "step": {"ignored_count": "INTEGER"},
+}
 
 
 def now() -> str:
@@ -120,10 +124,11 @@ def init(close_interrupted: bool = True) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with db() as con:
         con.executescript(SCHEMA)
-        have = {r["name"] for r in con.execute("PRAGMA table_info(run)")}
-        for col in _RUN_COLUMNS_ADDED:
-            if col not in have:
-                con.execute(f"ALTER TABLE run ADD COLUMN {col} TEXT")
+        for table, columns in _COLUMNS_ADDED.items():
+            have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+            for col, kind in columns.items():
+                if col not in have:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         if close_interrupted:
             for run_id in runs_in_progress(con):
                 mark_interrupted(run_id, con)
@@ -227,11 +232,13 @@ def set_run_provenance(run_id: int, **fields) -> None:
 
 
 def set_step(run_id: int, name: str, status: str, *, error_reason: str | None = None,
-             finding_count: int | None = None, tool_version: str | None = None) -> None:
+             finding_count: int | None = None, tool_version: str | None = None,
+             ignored_count: int | None = None) -> None:
     with db() as con:
         con.execute(
-            "UPDATE step SET status = ?, error_reason = ?, finding_count = ?, tool_version = ? "
-            "WHERE run_id = ? AND name = ?", (status, error_reason, finding_count, tool_version, run_id, name))
+            "UPDATE step SET status = ?, error_reason = ?, finding_count = ?, tool_version = ?, "
+            "ignored_count = ? WHERE run_id = ? AND name = ?",
+            (status, error_reason, finding_count, tool_version, ignored_count, run_id, name))
 
 
 def finish_run(run_id: int, outcome: str, reason: str | None = None) -> None:
@@ -272,7 +279,7 @@ def get_steps(run_id: int, con: sqlite3.Connection | None = None) -> list[dict]:
     if con is None:
         with db() as c:
             return get_steps(run_id, c)
-    rows = con.execute("SELECT name, status, error_reason, finding_count, tool_version FROM step "
+    rows = con.execute("SELECT name, status, error_reason, finding_count, tool_version, ignored_count FROM step "
                        "WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()
     return [dict(r) for r in rows]
 
@@ -283,7 +290,7 @@ def _summary(row: sqlite3.Row, con) -> dict:
         "id": run_id, "name": row["name"], "firmware_name": row["firmware_name"],
         "state": row["state"], "outcome": row["outcome"], "outcome_reason": row["outcome_reason"],
         "started_at": row["started_at"], "finished_at": row["finished_at"],
-        "steps": [{k: s[k] for k in ("name", "status", "finding_count", "error_reason")}
+        "steps": [{k: s[k] for k in ("name", "status", "finding_count", "ignored_count", "error_reason")}
                   for s in get_steps(run_id, con)],
         "sbom_check": _sbom_check(row),
         "secret_count": con.execute("SELECT COUNT(*) FROM secret_finding WHERE run_id = ?", (run_id,)).fetchone()[0],

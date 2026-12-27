@@ -12,36 +12,42 @@
       "name": "extraction",
       "status": "succeeded",
       "finding_count": 55,
+      "ignored_count": null,
       "error_reason": null
     },
     {
       "name": "custom_scanner",
       "status": "succeeded",
       "finding_count": 2,
+      "ignored_count": 0,
       "error_reason": null
     },
     {
       "name": "gitleaks",
       "status": "succeeded",
       "finding_count": 4,
+      "ignored_count": 2,
       "error_reason": null
     },
     {
       "name": "trufflehog",
       "status": "failed",
       "finding_count": null,
+      "ignored_count": null,
       "error_reason": "trufflehog is not installed"
     },
     {
       "name": "assembly",
       "status": "succeeded",
       "finding_count": 3,
+      "ignored_count": null,
       "error_reason": null
     },
     {
       "name": "cve_matching",
       "status": "succeeded",
       "finding_count": 9,
+      "ignored_count": null,
       "error_reason": null
     }
   ],
@@ -58,7 +64,7 @@
       "trufflehog": null,
       "grype": "0.122.1"
     },
-    "rule_set_version": "0.2",
+    "rule_set_version": "0.3",
     "cve_snapshot": "schema v6.1.10, built 2026-12-06T06:20:04Z",
     "step_settings": {
       "min_string_length": 6,

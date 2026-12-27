@@ -232,6 +232,9 @@ def test_missing_tools_are_failed_steps_never_zero_findings(no_tools):
         assert steps[name]["finding_count"] is None
     assert steps["custom_scanner"] == {**steps["custom_scanner"], "status": "succeeded", "finding_count": 2}
     assert steps["assembly"] == {**steps["assembly"], "status": "succeeded", "finding_count": 2}
+    # hits the noise filter dropped: a number for a detector that ran, null for any other step
+    assert steps["custom_scanner"]["ignored_count"] == 0
+    assert all(steps[n]["ignored_count"] is None for n in ("extraction", "gitleaks", "assembly", "cve_matching"))
     assert run["outcome"] == "completed_with_partial_results"
     assert run["outcome_reason"] == "steps did not succeed: gitleaks, trufflehog, cve_matching"
     assert sorted(s["category"] for s in run["secrets"]) == ["password", "private_key"]

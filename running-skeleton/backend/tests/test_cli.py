@@ -93,3 +93,13 @@ def test_ctrl_c_closes_the_run_as_interrupted(tmp_path, monkeypatch):
     run = store.list_runs()[0]
     assert (run["state"], run["outcome"], run["outcome_reason"]) == ("finished", "failed", "interrupted")
     assert {step["status"] for step in run["steps"]} == {"not_run"}
+
+
+def test_pem_parser_strings_give_no_finding_and_the_ignored_hits_are_printed(no_tools, tmp_path, capsys):
+    """An image that links Mbed TLS: before, each string was a private key and the run was partial."""
+    label = "EC " + "PRIVATE KEY-----"
+    f, s = files(tmp_path, firmware("-----END " + label, "-----BEGIN " + label, "some other text"))
+    cli.main(["analyze", f, "--sbom", s])
+    out = capsys.readouterr().out
+    assert "0 hits, 1 ignored (no secret in them)" in out and "secrets: 0 (none)" in out
+    assert "without an established location" not in out

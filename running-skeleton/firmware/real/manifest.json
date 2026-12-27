@@ -1,0 +1,78 @@
+{
+  "reviewed": "2026-12-27, rule set 0.3, Gitleaks 8.21.2, TruffleHog 3.88.0",
+  "images": [
+    {
+      "id": "wled",
+      "name": "WLED 16.1.0",
+      "chip": "ESP32",
+      "url": "https://github.com/wled/WLED/releases/download/v16.1.0/WLED_16.1.0_ESP32.bin",
+      "sha256": "4901337b7cc50006c82df03b72b5d755ee000024645e69d8aff025fabeb8e24e",
+      "findings": [],
+      "known_misses": [
+        {
+          "text": "wled1234",
+          "why": "WLED's public default access point password, a plain string with no name next to it"
+        }
+      ]
+    },
+    {
+      "id": "wled-s3",
+      "name": "WLED 16.1.0",
+      "chip": "ESP32-S3",
+      "url": "https://github.com/wled/WLED/releases/download/v16.1.0/WLED_16.1.0_ESP32-S3_8MB_opi.bin",
+      "sha256": "98a6eef7b5f2666691ae2ac9d2faac128026734f38294b36cf16807ef2c59031",
+      "findings": [],
+      "known_misses": [
+        {
+          "text": "wled1234",
+          "why": "WLED's public default access point password, a plain string with no name next to it"
+        }
+      ]
+    },
+    {
+      "id": "esphome-web",
+      "name": "ESPHome Web 26.11.1",
+      "chip": "ESP32",
+      "url": "https://github.com/esphome/firmware/releases/download/26.11.1/esphome-web-esp32.ota.bin",
+      "sha256": "95eb913a7199499b04c101fc4881a15f34f409d463f838d3c00ccd95fcf64aaf",
+      "findings": [],
+      "known_misses": []
+    },
+    {
+      "id": "esphome-web-c6",
+      "name": "ESPHome Web 26.11.1",
+      "chip": "ESP32-C6",
+      "url": "https://github.com/esphome/firmware/releases/download/26.11.1/esphome-web-esp32c6.ota.bin",
+      "sha256": "57d85f6d5e8aadb6ec51c759d765f79a83852855fb156980f436b917d0a92821",
+      "findings": [],
+      "known_misses": []
+    },
+    {
+      "id": "openmqttgateway",
+      "name": "OpenMQTTGateway 1.9.1, M5Atom Lite",
+      "chip": "ESP32",
+      "url": "https://github.com/1technophile/OpenMQTTGateway/releases/download/v1.9.1/esp32-m5atom-lite-firmware.bin",
+      "sha256": "be5216c4826cb300efeb3506fb4406d6a1e52076e23dd709e80ae338e0dede07",
+      "findings": [],
+      "known_misses": []
+    },
+    {
+      "id": "openmqttgateway-ble",
+      "name": "OpenMQTTGateway 1.9.1, Lolin32 Lite BLE",
+      "chip": "ESP32",
+      "url": "https://github.com/1technophile/OpenMQTTGateway/releases/download/v1.9.1/esp32-lolin32lite-ble-firmware.bin",
+      "sha256": "c0ff9cea774fecabb6f827d8995cc4538f01c44af2110461f5ad368f94c7cda7",
+      "findings": [],
+      "known_misses": []
+    },
+    {
+      "id": "tasmota32",
+      "name": "Tasmota32, release build at the commit in the URL",
+      "chip": "ESP32",
+      "url": "https://raw.githubusercontent.com/arendst/Tasmota-firmware/7fcf91b13bcc4d15e074e77a212c0e949547c76b/release-firmware/tasmota32/tasmota32.bin",
+      "sha256": "8ab75431512d4757ca4e49ac11707dc999f1c6a629f8151ff187803ce791fe47",
+      "findings": [],
+      "known_misses": []
+    }
+  ]
+}

@@ -57,6 +57,8 @@ def summary(run: dict) -> str:
     for s in run["steps"]:
         if s["status"] == "succeeded":
             detail = f"{s['finding_count']} {_UNIT.get(s['name'], '')}".rstrip()
+            if s.get("ignored_count"):
+                detail += f", {s['ignored_count']} ignored (no secret in them)"
             if s["name"] == "cve_matching" and not_evaluated:
                 detail += f", {not_evaluated} component{'s' if not_evaluated != 1 else ''} not evaluated"
         else:

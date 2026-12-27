@@ -44,17 +44,17 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
   "sbom_sha256": "…",
   "provenance": {
     "tool_versions": {"gitleaks": "8.21.2", "trufflehog": null, "grype": "0.122.1"},  // null = not installed
-    "rule_set_version": "0.2",
+    "rule_set_version": "0.3",
     "cve_snapshot": "schema v6.1.10, built 2026-12-06T06:20:04Z",
     "step_settings": {"min_string_length": 6, "run_time_limit_s": 600}
   },
   "steps": [   // always these six, in this order
-    {"name": "extraction",     "status": "succeeded", "finding_count": 55, "error_reason": null},
-    {"name": "custom_scanner", "status": "succeeded", "finding_count": 2,  "error_reason": null},
-    {"name": "gitleaks",       "status": "succeeded", "finding_count": 2,  "error_reason": null},
-    {"name": "trufflehog",     "status": "failed",    "finding_count": null, "error_reason": "trufflehog is not installed"},
-    {"name": "assembly",       "status": "succeeded", "finding_count": 3,  "error_reason": null},
-    {"name": "cve_matching",   "status": "succeeded", "finding_count": 10, "error_reason": null}
+    {"name": "extraction",     "status": "succeeded", "finding_count": 55, "ignored_count": null, "error_reason": null},
+    {"name": "custom_scanner", "status": "succeeded", "finding_count": 2,  "ignored_count": 0, "error_reason": null},
+    {"name": "gitleaks",       "status": "succeeded", "finding_count": 2,  "ignored_count": 5, "error_reason": null},
+    {"name": "trufflehog",     "status": "failed",    "finding_count": null, "ignored_count": null, "error_reason": "trufflehog is not installed"},
+    {"name": "assembly",       "status": "succeeded", "finding_count": 3,  "ignored_count": null, "error_reason": null},
+    {"name": "cve_matching",   "status": "succeeded", "finding_count": 10, "ignored_count": null, "error_reason": null}
   ],
   "sbom_check": {"status": "verified", "basis": "hash", "reason": "the SBOM names this image's SHA-256"},
   "secrets": [
@@ -83,6 +83,7 @@ See `frontend/src/mocks/run-running.json` and `run-finished.json` for full examp
 |---|---|
 | `steps[].status` | `pending`, `running`, `succeeded`, `failed`, `timed_out`, `not_run` |
 | `steps[].finding_count` | Set **only** when the step succeeded (it can be `0`). A failed step has `null` and an `error_reason`: its results are missing, never zero. Extraction counts text lines, assembly findings, cve_matching CVEs, detectors hits. |
+| `steps[].ignored_count` | Detectors that succeeded: how many hits the noise filter dropped because they hold no secret (private key lines without key data, placeholders). They are not in `finding_count`. `null` for every other step, and for runs made before rule set 0.3. |
 | `secrets[].category` | `api_key`, `password`, `private_key`, `other` |
 | `secrets[].value_status` | `isolated` (the detector gave the value; merged by fingerprint) or `not_isolated` (never merged) |
 | `secrets[].location_status` | `established` or `not_established` (then the hits' bytes are `null`) |

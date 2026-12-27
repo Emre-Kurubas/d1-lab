@@ -51,7 +51,7 @@ export default function DetectorStepView({ run, step, textState, findings }) {
         <dd>{custom ? <>our rules, rule set <span className="mono">{p.rule_set_version ?? '—'}</span></>
           : <>{STEP_LABEL[step.name]} <span className="mono">{p.tool_versions?.[step.name] ?? 'not installed'}</span></>}</dd>
         <dt>Runs</dt>
-        <dd>{custom ? 'line by line over the extracted text' : <code>{STEP_COMMAND[step.name]}</code>}</dd>
+        <dd>{custom ? 'over the extracted text' : <code>{STEP_COMMAND[step.name]}</code>}</dd>
         <dt>Input</dt>
         <dd>the {extraction?.finding_count != null ? fmtInt(extraction.finding_count) : ''} extracted lines</dd>
         <dt>Result</dt>
@@ -59,6 +59,15 @@ export default function DetectorStepView({ run, step, textState, findings }) {
           {fmtInt(step.finding_count)} {step.finding_count === 1 ? 'hit' : 'hits'}
           {foundIn.length > 0 && <> · in {foundIn.length === 1 ? 'finding' : 'findings'} {foundIn.map((n) => `#${n}`).join(', ')}</>}
         </dd>
+        {step.ignored_count > 0 && (
+          <>
+            <dt>Ignored</dt>
+            <dd>
+              {fmtInt(step.ignored_count)} {step.ignored_count === 1 ? 'hit' : 'hits'} without a secret: private key
+              lines with no key data between them, or placeholders like <code>&lt;your-password&gt;</code>
+            </dd>
+          </>
+        )}
       </dl>
 
       {custom && (

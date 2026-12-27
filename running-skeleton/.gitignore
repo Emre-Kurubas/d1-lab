@@ -22,6 +22,8 @@ firmware/lab-fw/sdkconfig
 firmware/lab-fw/sdkconfig.old
 firmware/lab-fw/managed_components/
 firmware/lab-fw/dependencies.lock
+# published firmware downloaded by firmware/real/check.py
+firmware/real/cache/
 # answer keys hold the planted values
 backend/evaluator/keys/
 

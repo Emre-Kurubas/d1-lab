@@ -257,8 +257,11 @@ Kod: `backend/app/outcome.py`.
   türetilir. Kod: `backend/app/detectors/common.py`.
 - **CS-PEM-01** BEGIN satırından END satırına kadar bloğun tamamını değer olarak alır. Sadece başlık
   satırı alınsaydı her anahtarın parmak izi aynı olurdu ve bulgu diğer dedektörlerinkiyle birleşmezdi.
-  END satırı yoksa değer ayrıştırılamamış sayılır (`not_isolated`).
-- Kural seti sürümü 0.2. Kural değişirse sürüm artar, çünkü sonuçları değiştirir.
+  Anahtar verisi var ama END satırı yoksa değer ayrıştırılamamış sayılır (`not_isolated`).
+- **Gürültü filtresi** (`backend/app/detectors/filters.py`) üç dedektörün sonucuna da uygulanır. İçinde anahtar
+  verisi olmayan BEGIN/END satırlarını (Mbed TLS kullanan imajlarda kütüphanenin kendi metinleri) ve yer
+  tutucuları (`<your-password>`, `%s`) eler. Elenen sayı `step.ignored_count` alanında durur ve gösterilir.
+- Kural seti sürümü 0.3 (filtre dahil). Kural değişirse sürüm artar, çünkü sonuçları değiştirir.
 - Gitleaks: `gitleaks dir … --exit-code 2` (0 = bulgu yok, 2 = bulgu var, başka = başarısız).
   TruffleHog: `filesystem … --no-verification --fail` (0 / 183 / başka). Çıktısı JSON Lines.
   `--no-verification` şart: doğrulama açıkken TruffleHog bulduğu anahtarı gerçek serviste dener.

@@ -10,7 +10,8 @@ _CATEGORY_OF = {
     "private-key": "private_key", "PrivateKey": "private_key", "CS-PEM-01": "private_key",
     "github-pat": "api_key", "Github": "api_key", "aws-access-token": "api_key", "AWS": "api_key",
     "generic-api-key": "api_key",
-    "CS-PWD-01": "password", "CS-PWD-02": "password",
+    "CS-PWD-01": "password", "CS-PWD-02": "password", "CS-PWD-03": "password", "CS-URL-01": "password",
+    "URI": "password",   # TruffleHog: a URL with a login
 }
 
 

@@ -13,36 +13,42 @@
         "name": "extraction",
         "status": "succeeded",
         "finding_count": 55,
+        "ignored_count": null,
         "error_reason": null
       },
       {
         "name": "custom_scanner",
         "status": "succeeded",
         "finding_count": 2,
+        "ignored_count": 0,
         "error_reason": null
       },
       {
         "name": "gitleaks",
         "status": "succeeded",
         "finding_count": 4,
+        "ignored_count": 0,
         "error_reason": null
       },
       {
         "name": "trufflehog",
         "status": "succeeded",
         "finding_count": 2,
+        "ignored_count": 0,
         "error_reason": null
       },
       {
         "name": "assembly",
         "status": "succeeded",
         "finding_count": 3,
+        "ignored_count": null,
         "error_reason": null
       },
       {
         "name": "cve_matching",
         "status": "not_run",
         "finding_count": null,
+        "ignored_count": null,
         "error_reason": "SBOM mismatch: this SBOM does not match this firmware"
       }
     ],
@@ -68,36 +74,42 @@
         "name": "extraction",
         "status": "succeeded",
         "finding_count": 55,
+        "ignored_count": null,
         "error_reason": null
       },
       {
         "name": "custom_scanner",
         "status": "succeeded",
         "finding_count": 2,
+        "ignored_count": 0,
         "error_reason": null
       },
       {
         "name": "gitleaks",
         "status": "succeeded",
         "finding_count": 4,
+        "ignored_count": 0,
         "error_reason": null
       },
       {
         "name": "trufflehog",
         "status": "failed",
         "finding_count": null,
+        "ignored_count": null,
         "error_reason": "trufflehog is not installed"
       },
       {
         "name": "assembly",
         "status": "succeeded",
         "finding_count": 3,
+        "ignored_count": null,
         "error_reason": null
       },
       {
         "name": "cve_matching",
         "status": "succeeded",
         "finding_count": 9,
+        "ignored_count": null,
         "error_reason": null
       }
     ],
@@ -123,36 +135,42 @@
         "name": "extraction",
         "status": "succeeded",
         "finding_count": 1,
+        "ignored_count": null,
         "error_reason": null
       },
       {
         "name": "custom_scanner",
         "status": "succeeded",
         "finding_count": 0,
+        "ignored_count": 0,
         "error_reason": null
       },
       {
         "name": "gitleaks",
         "status": "succeeded",
         "finding_count": 0,
+        "ignored_count": 0,
         "error_reason": null
       },
       {
         "name": "trufflehog",
         "status": "succeeded",
         "finding_count": 0,
+        "ignored_count": 0,
         "error_reason": null
       },
       {
         "name": "assembly",
         "status": "succeeded",
         "finding_count": 0,
+        "ignored_count": null,
         "error_reason": null
       },
       {
         "name": "cve_matching",
         "status": "succeeded",
         "finding_count": 0,
+        "ignored_count": null,
         "error_reason": null
       }
     ],
@@ -178,36 +196,42 @@
         "name": "extraction",
         "status": "failed",
         "finding_count": null,
+        "ignored_count": null,
         "error_reason": "internal error (UnicodeDecodeError)"
       },
       {
         "name": "custom_scanner",
         "status": "not_run",
         "finding_count": null,
+        "ignored_count": null,
         "error_reason": "extraction did not succeed"
       },
       {
         "name": "gitleaks",
         "status": "not_run",
         "finding_count": null,
+        "ignored_count": null,
         "error_reason": "extraction did not succeed"
       },
       {
         "name": "trufflehog",
         "status": "not_run",
         "finding_count": null,
+        "ignored_count": null,
         "error_reason": "extraction did not succeed"
       },
       {
         "name": "assembly",
         "status": "not_run",
         "finding_count": null,
+        "ignored_count": null,
         "error_reason": "no detector step succeeded"
       },
       {
         "name": "cve_matching",
         "status": "succeeded",
         "finding_count": 0,
+        "ignored_count": null,
         "error_reason": null
       }
     ],

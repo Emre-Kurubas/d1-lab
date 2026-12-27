@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from . import assembly, cve, extraction, store, tools
-from .detectors import custom, gitleaks, trufflehog
+from .detectors import custom, filters, gitleaks, trufflehog
 from .detectors.common import Hit, locate
 from .outcome import DETECTORS, STEPS, decide_outcome
 from .tools import StepFailed, StepTimedOut
@@ -37,14 +37,15 @@ class _Run:
         return self.deadline - time.monotonic()
 
     def step(self, name: str, work, *, preserve_results: bool = False) -> bool:
-        """Run one step; record succeeded / failed / timed_out. `work` returns (count, tool_version)."""
+        """Run one step; record succeeded / failed / timed_out. `work` returns (count, tool_version),
+        a detector also how many hits the noise filter ignored."""
         if not preserve_results and (self.timed_out or self.remaining() <= 0):
             self.timed_out = True
             store.set_step(self.run_id, name, "timed_out", error_reason="run time limit reached")
             return False
         store.set_step(self.run_id, name, "running")
         try:
-            count, version = work()
+            count, version, ignored = (*work(), None)[:3]
         except StepTimedOut:
             self.timed_out = True
             store.set_step(self.run_id, name, "timed_out", error_reason="run time limit reached")
@@ -55,7 +56,8 @@ class _Run:
         except Exception as exc:  # noqa: BLE001 - any other failure is "failed", never "empty"
             store.set_step(self.run_id, name, "failed", error_reason=f"internal error ({exc.__class__.__name__})")
             return False
-        store.set_step(self.run_id, name, "succeeded", finding_count=count, tool_version=version)
+        store.set_step(self.run_id, name, "succeeded", finding_count=count, tool_version=version,
+                       ignored_count=ignored)
         return True
 
 
@@ -86,12 +88,12 @@ def run_analysis(run_id: int, work: Path, deadline: float) -> None:
             continue
 
         def do_detect(name=name):
-            found = _DETECTOR_SCAN[name](state["text_path"], work, run.remaining())
+            found, ignored = filters.clean(_DETECTOR_SCAN[name](state["text_path"], work, run.remaining()))
             for h in found:
                 locate(h, state["lines"], state["source_map"])
             hits.extend(found)
             version = f"rule set {custom.RULE_SET_VERSION}" if name == "custom_scanner" else versions.get(name)
-            return len(found), version
+            return len(found), version, ignored
 
         if run.step(name, do_detect):
             succeeded.append(name)
