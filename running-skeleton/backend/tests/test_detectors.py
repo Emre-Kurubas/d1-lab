@@ -26,12 +26,6 @@ def test_custom_rules_find_pem_block_and_passwords_but_not_a_certificate(tmp_pat
     assert pem.value == PEM and pem.category == "private_key" and pem.last_line == pem.first_line + 3
 
 
-def test_pem_header_without_its_block_is_reported_but_not_isolated(tmp_path):
-    text_path, *_ = extracted(tmp_path, "-----BEGIN " + "RSA PRIVATE KEY-----")
-    [hit] = custom.scan(text_path)
-    assert hit.value is None and hit.value_status == "not_isolated"
-
-
 def test_gitleaks_report_records_become_hits():
     records = json.loads((FIXTURES / "gitleaks.json").read_text(encoding="utf-8"))
     hits = [gitleaks.to_hit(r) for r in records]

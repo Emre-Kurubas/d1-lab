@@ -12,7 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import cli, cve, extraction, pipeline, runner, store, tools
-from app.cve import Component
+from app.cve import Component, Cve
+from app.outcome import STEPS
 from app.detectors.common import make_hit
 from app.main import app
 from conftest import CERT, PASSWORD, PEM, TOKEN, cyclonedx, esp_image, firmware
@@ -92,7 +93,7 @@ def test_delete_removes_selected_results_and_never_reuses_its_id(no_tools):
         other_file.write_bytes(b"keep")
         run_id = post(c).json()["run_id"]
         wait_finished(c, run_id)
-        store.save_components(run_id, [Component("sample", "1.0", "sample", "matched", None, ["CVE-2022-37434"])])
+        store.save_components(run_id, [Component("sample", "1.0", "sample", "matched", None, [Cve("CVE-2022-37434")])])
         run = c.get(f"/api/runs/{run_id}").json()
         hit_parent = run["secrets"][0]["id"]
         assert run["cves"] and run["secrets"][0]["hits"]
@@ -232,6 +233,9 @@ def test_missing_tools_are_failed_steps_never_zero_findings(no_tools):
         assert steps[name]["finding_count"] is None
     assert steps["custom_scanner"] == {**steps["custom_scanner"], "status": "succeeded", "finding_count": 2}
     assert steps["assembly"] == {**steps["assembly"], "status": "succeeded", "finding_count": 2}
+    # hits the noise filter dropped: a number for a detector that ran, null for any other step
+    assert steps["custom_scanner"]["ignored_count"] == 0
+    assert all(steps[n]["ignored_count"] is None for n in ("extraction", "gitleaks", "assembly", "cve_matching"))
     assert run["outcome"] == "completed_with_partial_results"
     assert run["outcome_reason"] == "steps did not succeed: gitleaks, trufflehog, cve_matching"
     assert sorted(s["category"] for s in run["secrets"]) == ["password", "private_key"]
@@ -244,7 +248,7 @@ def test_cve_results_are_kept_when_no_secret_detector_runs(no_tools, monkeypatch
 
     monkeypatch.setattr(extraction, "extract_text", fail_extraction)
     monkeypatch.setattr(cve, "match", lambda *_: (
-        [Component("sample", "1.0", "sample", "matched", None, ["CVE-2022-37434"])], "synthetic snapshot"
+        [Component("sample", "1.0", "sample", "matched", None, [Cve("CVE-2022-37434")])], "synthetic snapshot"
     ))
     with client() as c:
         run = wait_finished(c, post(c).json()["run_id"])
@@ -518,7 +522,7 @@ def test_run_answer_matches_the_ui_contract(no_tools):
     with client() as c:
         run = wait_finished(c, post(c).json()["run_id"])
         # without tools there are no components or CVEs: compare those lists with a stored one
-        store.save_components(run["id"], [Component("zlib", "1.2.12", "zlib", "matched", None, ["CVE-2022-37434"])])
+        store.save_components(run["id"], [Component("zlib", "1.2.12", "zlib", "matched", None, [Cve("CVE-2022-37434")])])
         run = c.get(f"/api/runs/{run['id']}").json()
         assert keys(run) == keys(mock)
         metadata = json.loads(EXPORT_MOCK.read_text(encoding="utf-8"))
@@ -545,7 +549,7 @@ def fake_cve_match(monkeypatch) -> list:
 
     def match(*args):
         calls.append(args)
-        return [Component("zlib", "1.2.12", "zlib", "matched", None, ["CVE-2022-37434"])], "synthetic snapshot"
+        return [Component("zlib", "1.2.12", "zlib", "matched", None, [Cve("CVE-2022-37434")])], "synthetic snapshot"
 
     monkeypatch.setattr(cve, "match", match)
     return calls
@@ -661,3 +665,21 @@ def test_end_to_end_with_real_tools_on_the_demo_sample():
             ("libexpat", "CVE-2022-23852"), ("mbedtls", "CVE-2023-43615")} <= cves
     lwip = next(c for c in run["components"] if c["name"] == "lwip")
     assert (lwip["check_status"], lwip["reason"]) == ("not_evaluated", "version missing")
+
+
+def test_a_run_stored_before_cve_priority_keeps_its_cves_without_inventing_data(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(store, "DB_PATH", tmp_path / "runs.db")
+    store.init()
+    run_id = store.create_run("old", "old.bin", "0" * 64, "1" * 64, STEPS, {})
+    store.save_components(run_id, [Component("zlib", "1.2.12", "zlib", "matched", None, [Cve("CVE-2022-37434")])])
+    with store.db() as con:       # the tables as they were before
+        for table, columns in (("cve_finding", ("severity", "epss", "known_exploited", "fixed_version")),
+                               ("sbom_component", ("update_to", "comes_with")), ("step", ("ignored_count",))):
+            for column in columns:
+                con.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+    store.init(close_interrupted=False)
+    run = store.get_run(run_id)
+    [cve_row], [component] = run["cves"], run["components"]
+    assert cve_row["cve_id"] == "CVE-2022-37434" and component["update_to"] is component["comes_with"] is None
+    assert [cve_row[k] for k in ("severity", "epss", "known_exploited", "fixed_version")] == [None] * 4

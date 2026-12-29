@@ -40,11 +40,11 @@ assistant / agent features are SENG 492.
    | Step | Does |
    |---|---|
    | Extraction | readable text of the image (like `strings -n 6`) plus a source map: line *n* → its byte range in the image |
-   | Custom scanner | our rules, rule set 0.2: `CS-PEM-01` PEM private key, `CS-PWD-01` password in a JSON config, `CS-PWD-02` `password=…` |
+   | Custom scanner | our rules, rule set 0.3: `CS-PEM-01` PEM private key, `CS-PWD-01` password in a JSON config, `CS-PWD-02` `password=…`, `CS-PWD-03` `password: …`, `CS-URL-01` password in a URL |
    | Gitleaks | `gitleaks dir` on the text |
    | TruffleHog | `trufflehog filesystem --no-verification` on the text (never tries a key against a real service) |
    | Assembly | hits with the same HMAC fingerprint become **one finding**, with every detector that found it |
-   | CVE matching | Grype on the SBOM, offline: component statuses and CVEs |
+   | CVE matching | Grype on the SBOM, offline: component statuses and CVEs, with severity, exploitation likelihood (EPSS) and the version to update to |
 
    Before the steps, when the run is created, the server checks that **the SBOM belongs to the
    firmware** (`backend/app/sbom_check.py`). The Results screen shows the answer under the run's
@@ -65,7 +65,7 @@ assistant / agent features are SENG 492.
    The run gets one outcome: *Completed*, *Completed with partial results*, *Failed* or
    *Timed out* (time limit 600 s, `FWSEC_RUN_TIME_LIMIT_S`).
 4. The Results screen lists the secrets (category, the detectors that found it, the byte range
-   in the image), the CVEs per SBOM component, the components that could not be checked and why,
+   in the image), the CVEs per SBOM component with the version to update to and the most urgent CVE first, the components that could not be checked and why,
    and the details of a finding and of the run (hashes, tool versions, rule set, CVE data).
 5. **Click a step** to see what it did in this run: the extracted text (searchable, every found
    secret masked by the server), each detector's rules or command and its hits in their line of
@@ -237,6 +237,18 @@ A and B have the same libraries, so the same CVEs. In E2 both files say `lab-fw 
 image's SHA-256 tells the builds apart. The check does not compare libraries, so it also refuses an
 SBOM of another build that happens to list the same ones.
 
+### Published firmware
+
+The lab firmware shows whether planted secrets are found. False alarms are checked on images that
+open-source ESP32 projects publish (WLED, ESPHome, OpenMQTTGateway, Tasmota):
+
+```bash
+python ../firmware/real/check.py     # from backend/
+```
+
+It compares the findings with a reviewed list. What it found and what the tool still misses:
+[`firmware/real/README.md`](firmware/real/README.md).
+
 ## Tests
 
 The stored outcomes of older runs are kept. The current outcome rules apply to new analyses.
@@ -272,13 +284,14 @@ tools are installed, one more test runs them end to end on the demo sample.
 | `backend/app/runner.py`, `pipeline.py`, `outcome.py` | Module 2: background run, one at a time, time limit, step order, outcome |
 | `backend/app/validation.py`, `extraction.py` | Module 3: input validation, text + source map |
 | `backend/app/sbom_check.py` | Module 3: does the SBOM belong to the firmware (SHA-256, then ESP-IDF app description) |
-| `backend/app/detectors/` | Module 4: `Hit`, categories, fingerprint, locate; custom rules, Gitleaks, TruffleHog |
+| `backend/app/detectors/` | Module 4: `Hit`, categories, fingerprint, locate; custom rules, Gitleaks, TruffleHog, the noise filter |
 | `backend/app/assembly.py` | Module 4: one finding per secret |
 | `backend/app/cve.py` | Module 5: SBOM → Grype → component statuses and CVEs |
 | `backend/app/store.py` | Run Store: SQLite tables of doc section 4.4; adds missing columns to an old `runs.db` |
 | `backend/app/tools.py` | finds the tools (`tools/bin`, then `PATH`) and runs them within the time limit |
 | `backend/app/cli.py` | Module 2: `python -m app.cli analyze`, the same analysis without the UI |
 | `backend/evaluator/` | Module 6: answer key vs. stored runs → `evaluation_result`; imports nothing from `app/` |
+| `firmware/real/` | published firmware as a test set for false alarms |
 | `firmware/lab-fw/` | the ESP-IDF lab firmware, its planted items, expected CVEs and verdicts (M1) |
 | `samples/` | generator of the fake ESP32 image, demo SBOM |
 | `tools/versions.lock`, `scripts/` | pinned tool versions, install and check scripts |

@@ -33,7 +33,7 @@ export const STEP_LABEL = {
 /** What each step does, in one or two sentences: shown in the step's (i) tooltip. */
 export const STEP_INFO = {
   extraction: 'Pulls the readable text out of the firmware image and records where each line sits in the file.',
-  custom_scanner: 'Our own rules: PEM private keys, passwords in JSON configs and password=… lines. A hit is one report.',
+  custom_scanner: 'Our own rules: PEM private keys, and passwords in JSON configs, in password=… and password: … lines and in URLs. A hit is one report.',
   gitleaks: 'The open-source secret scanner Gitleaks, run on the extracted text. A hit is one report.',
   trufflehog: 'The open-source secret scanner TruffleHog, run on the extracted text. It never tries a key against a real service.',
   assembly: 'Merges the scanners\' hits: one secret found by several scanners becomes one finding.',
@@ -47,11 +47,13 @@ export const STEP_COMMAND = {
   cve_matching: 'grype sbom:sbom.json -o json (offline)',
 }
 
-/** The custom scanner's rules (rule set 0.2, backend/app/detectors/custom.py). */
+/** The custom scanner's rules (rule set 0.3, backend/app/detectors/custom.py). */
 export const CUSTOM_RULES = {
-  'CS-PEM-01': 'PEM private key block, BEGIN to END line',
+  'CS-PEM-01': 'PEM private key block with key data, BEGIN to END line',
   'CS-PWD-01': 'password in a JSON config, e.g. "wifi_pass": "…"',
-  'CS-PWD-02': 'password=… or pwd=… in key=value text',
+  'CS-PWD-02': 'password=… or mqtt_pwd=… in key=value text',
+  'CS-PWD-03': 'password: … at the end of a line',
+  'CS-URL-01': 'password in a URL, e.g. mqtt://user:…@host',
 }
 
 export const CATEGORY = {
@@ -59,6 +61,26 @@ export const CATEGORY = {
   api_key: 'API key',
   password: 'Password',
   other: 'Other',
+}
+
+/** Severity of a CVE, most severe first. */
+export const SEVERITY = {
+  critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', negligible: 'Negligible', unknown: 'Unknown',
+}
+const SEVERITY_RANK = Object.keys(SEVERITY)
+
+/** The most urgent CVE first: exploited in the wild, then severity, then EPSS (as backend/app/cve.py). */
+export function byUrgency(a, b) {
+  const rank = (c) => (c?.severity ? SEVERITY_RANK.indexOf(c.severity) : SEVERITY_RANK.length)
+  return Number(b?.known_exploited ?? 0) - Number(a?.known_exploited ?? 0)
+    || rank(a) - rank(b) || (b?.epss ?? 0) - (a?.epss ?? 0)
+}
+
+/** EPSS is a probability: 0.35027 -> "35%", 0.0024 -> "0.2%". */
+export function fmtEpss(epss) {
+  if (epss == null) return 'no data'
+  const percent = epss * 100
+  return percent < 0.1 ? 'under 0.1%' : `${percent.toFixed(percent < 10 ? 1 : 0)}%`
 }
 
 export const MASK = '••••••••' // always 8 dots: the length of the value is not shown either

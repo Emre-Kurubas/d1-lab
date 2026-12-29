@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS step (
     status        TEXT NOT NULL,        -- pending, running, succeeded, failed, timed_out, not_run
     error_reason  TEXT,
     finding_count INTEGER,              -- set only when the step succeeded; can be 0
-    tool_version  TEXT
+    tool_version  TEXT,
+    ignored_count INTEGER               -- detectors: hits the noise filter dropped; NULL: other steps, older runs
 );
 CREATE TABLE IF NOT EXISTS secret_finding (
     id              INTEGER PRIMARY KEY,
@@ -74,7 +75,9 @@ CREATE TABLE IF NOT EXISTS sbom_component (
     version      TEXT,
     bom_ref      TEXT,
     check_status TEXT NOT NULL,         -- matched | no_known_cve | not_evaluated
-    reason       TEXT
+    reason       TEXT,
+    update_to    TEXT,                  -- lowest version with every fix the CVE data names
+    comes_with   TEXT                   -- e.g. "ESP-IDF 5.5.6": updated with it, so update_to is NULL
 );
 CREATE TABLE IF NOT EXISTS cve_finding (
     id              INTEGER PRIMARY KEY,
@@ -82,12 +85,21 @@ CREATE TABLE IF NOT EXISTS cve_finding (
     component_id    INTEGER NOT NULL REFERENCES sbom_component(id) ON DELETE CASCADE,
     cve_id          TEXT NOT NULL,
     matching_tool   TEXT NOT NULL,      -- "grype"
-    location_status TEXT NOT NULL       -- where in the image the component is: not established in the MVP
+    location_status TEXT NOT NULL,      -- where in the image the component is: not established in the MVP
+    severity        TEXT,               -- critical | high | medium | low | negligible | unknown; NULL: older run
+    epss            REAL,               -- probability of exploitation in the next 30 days; NULL: no data
+    known_exploited INTEGER,            -- 1: in CISA's known exploited catalogue; NULL: older run
+    fixed_version   TEXT                -- NULL: the CVE data names no newer version with the fix
 );
 """
 # columns added after the skeleton: added to an existing runs.db on start, so it need not be deleted
-_RUN_COLUMNS_ADDED = ("rule_set_version", "cve_snapshot", "tool_versions", "step_settings",
-                      "sbom_check_status", "sbom_check_basis", "sbom_check_reason")
+_COLUMNS_ADDED = {
+    "run": {name: "TEXT" for name in ("rule_set_version", "cve_snapshot", "tool_versions", "step_settings",
+                                      "sbom_check_status", "sbom_check_basis", "sbom_check_reason")},
+    "step": {"ignored_count": "INTEGER"},
+    "sbom_component": {"update_to": "TEXT", "comes_with": "TEXT"},
+    "cve_finding": {"severity": "TEXT", "epss": "REAL", "known_exploited": "INTEGER", "fixed_version": "TEXT"},
+}
 
 
 def now() -> str:
@@ -120,10 +132,11 @@ def init(close_interrupted: bool = True) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with db() as con:
         con.executescript(SCHEMA)
-        have = {r["name"] for r in con.execute("PRAGMA table_info(run)")}
-        for col in _RUN_COLUMNS_ADDED:
-            if col not in have:
-                con.execute(f"ALTER TABLE run ADD COLUMN {col} TEXT")
+        for table, columns in _COLUMNS_ADDED.items():
+            have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+            for col, kind in columns.items():
+                if col not in have:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         if close_interrupted:
             for run_id in runs_in_progress(con):
                 mark_interrupted(run_id, con)
@@ -227,11 +240,13 @@ def set_run_provenance(run_id: int, **fields) -> None:
 
 
 def set_step(run_id: int, name: str, status: str, *, error_reason: str | None = None,
-             finding_count: int | None = None, tool_version: str | None = None) -> None:
+             finding_count: int | None = None, tool_version: str | None = None,
+             ignored_count: int | None = None) -> None:
     with db() as con:
         con.execute(
-            "UPDATE step SET status = ?, error_reason = ?, finding_count = ?, tool_version = ? "
-            "WHERE run_id = ? AND name = ?", (status, error_reason, finding_count, tool_version, run_id, name))
+            "UPDATE step SET status = ?, error_reason = ?, finding_count = ?, tool_version = ?, "
+            "ignored_count = ? WHERE run_id = ? AND name = ?",
+            (status, error_reason, finding_count, tool_version, ignored_count, run_id, name))
 
 
 def finish_run(run_id: int, outcome: str, reason: str | None = None) -> None:
@@ -259,11 +274,13 @@ def save_components(run_id: int, components) -> None:
     with db() as con:
         for c in components:
             cid = con.execute(
-                "INSERT INTO sbom_component (run_id, name, version, bom_ref, check_status, reason) "
-                "VALUES (?, ?, ?, ?, ?, ?)", (run_id, c.name, c.version, c.bom_ref, c.check_status, c.reason)).lastrowid
+                "INSERT INTO sbom_component (run_id, name, version, bom_ref, check_status, reason, update_to, "
+                "comes_with) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (run_id, c.name, c.version, c.bom_ref, c.check_status, c.reason, c.update_to, c.comes_with)).lastrowid
             con.executemany(
-                "INSERT INTO cve_finding (run_id, component_id, cve_id, matching_tool, location_status) "
-                "VALUES (?, ?, ?, 'grype', 'not_established')", [(run_id, cid, cve) for cve in c.cves])
+                "INSERT INTO cve_finding (run_id, component_id, cve_id, matching_tool, location_status, severity, epss, "
+                "known_exploited, fixed_version) VALUES (?, ?, ?, 'grype', 'not_established', ?, ?, ?, ?)",
+                [(run_id, cid, v.cve_id, v.severity, v.epss, v.known_exploited, v.fixed_version) for v in c.cves])
 
 
 # --- reading: the JSON of docs/api-contract.md -------------------------------------------------
@@ -272,7 +289,7 @@ def get_steps(run_id: int, con: sqlite3.Connection | None = None) -> list[dict]:
     if con is None:
         with db() as c:
             return get_steps(run_id, c)
-    rows = con.execute("SELECT name, status, error_reason, finding_count, tool_version FROM step "
+    rows = con.execute("SELECT name, status, error_reason, finding_count, tool_version, ignored_count FROM step "
                        "WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()
     return [dict(r) for r in rows]
 
@@ -283,7 +300,7 @@ def _summary(row: sqlite3.Row, con) -> dict:
         "id": run_id, "name": row["name"], "firmware_name": row["firmware_name"],
         "state": row["state"], "outcome": row["outcome"], "outcome_reason": row["outcome_reason"],
         "started_at": row["started_at"], "finished_at": row["finished_at"],
-        "steps": [{k: s[k] for k in ("name", "status", "finding_count", "error_reason")}
+        "steps": [{k: s[k] for k in ("name", "status", "finding_count", "ignored_count", "error_reason")}
                   for s in get_steps(run_id, con)],
         "sbom_check": _sbom_check(row),
         "secret_count": con.execute("SELECT COUNT(*) FROM secret_finding WHERE run_id = ?", (run_id,)).fetchone()[0],
@@ -328,15 +345,20 @@ def get_run(run_id: int) -> dict | None:
             },
             "secrets": _secrets(run_id, con),
             "components": [dict(r) for r in con.execute(
-                "SELECT id, name, version, check_status, reason FROM sbom_component WHERE run_id = ? ORDER BY id",
-                (run_id,))],
-            "cves": [dict(r) for r in con.execute(
+                "SELECT id, name, version, check_status, reason, update_to, comes_with FROM sbom_component "
+                "WHERE run_id = ? ORDER BY id", (run_id,))],
+            "cves": [_cve(r) for r in con.execute(
                 "SELECT f.id, f.component_id, c.name AS component, c.version, f.cve_id, f.matching_tool, "
-                "f.location_status "
+                "f.location_status, f.severity, f.epss, f.known_exploited, f.fixed_version "
                 "FROM cve_finding f JOIN sbom_component c ON c.id = f.component_id "
-                "WHERE f.run_id = ? ORDER BY c.id, f.cve_id", (run_id,))],
+                "WHERE f.run_id = ? ORDER BY c.id, f.id", (run_id,))],
         })
     return run
+
+
+def _cve(row: sqlite3.Row) -> dict:
+    exploited = row["known_exploited"]
+    return {**dict(row), "known_exploited": None if exploited is None else bool(exploited)}
 
 
 def _secrets(run_id: int, con) -> list[dict]:
